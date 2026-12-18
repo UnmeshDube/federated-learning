@@ -64,7 +64,13 @@ def send(root, site, payload):
     directory = root / "tls" / str(site)
     ctx = ssl.create_default_context(cafile=str(directory / "hospital.crt"))
     ctx.load_cert_chain(directory / "office.pem", directory / "office.key")
-    with httpx.Client(verify=ctx, trust_env=False, timeout=15) as client:
+    plan = payload.get("plan", {})
+    timeout = 15.
+    if payload["action"] == "train":
+        timeout = plan.get("timeout", 15.)
+        if plan.get("fault") == "Timeout" and plan.get("target") == site:
+            timeout = .25
+    with httpx.Client(verify=ctx, trust_env=False, timeout=timeout) as client:
         url = f"https://127.0.0.1:{9310 + site}/work"
         with client.stream("POST", url, json=payload) as response:
             response.raise_for_status()

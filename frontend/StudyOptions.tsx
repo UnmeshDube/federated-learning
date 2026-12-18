@@ -6,6 +6,7 @@ export function StudyOptions(){
     <option value="iid">IID / shared distribution</option></select></label>
    <label>Synthetic seed<input name="seed" type="number" min="0" max="1000000" defaultValue="42" required/></label>
    <label>Readmission log odds shift<input name="imbalance" type="number" min="-1" max="1" step=".1" defaultValue="0" required/></label>
+   <label>Round deadline (seconds)<input name="timeout" type="number" min="1" max="60" defaultValue="15" required/></label>
    <label>Learning rate<input name="rate" type="number" min=".001" max=".3" step=".001" defaultValue=".1" required/></label>
    <label>DP clipping norm<select name="clip"><option>1</option><option>0.75</option><option>0.5</option></select></label>
   </div>
@@ -15,7 +16,7 @@ export function StudyOptions(){
 }
 
 export function options(form:FormData){
- return {seed:Number(form.get('seed')),iid:form.get('profile')==='iid',
+ return {timeout:Number(form.get('timeout')),seed:Number(form.get('seed')),iid:form.get('profile')==='iid',
   imbalance:Number(form.get('imbalance')),rate:Number(form.get('rate')),clip:Number(form.get('clip'))}
 }
 
