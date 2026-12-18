@@ -9,7 +9,10 @@ even for empty commands. Sessions last four hours. logout expires the token.
 |---|---|
 | Signed-in | status, logout |
 | Office admin | create, refresh, start, pause, stop, rollback |
-| Hospital | train, predict, accept, decline, toggle |
+| Hospital | train, predict, accept, decline, toggle, budget |
+
+The audit action returns at most 200 recent service events for local hospital
+admins or the office admin. Researchers and viewers cannot retrieve this log.
 
 Study commands use run for the study ID. create accepts model, steps, rounds,
 roster, noise, pretrain, target and fault. predict takes four normalized inputs
