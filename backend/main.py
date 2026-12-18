@@ -6,6 +6,9 @@ from pathlib import Path
 
 
 def main():
+    # Keep CPU thread pools bounded before importing torch, scipy or numpy.
+    for variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[variable] = "1"
     root = Path(".local")
     if len(sys.argv) == 1:
         from backend.registry import roster
