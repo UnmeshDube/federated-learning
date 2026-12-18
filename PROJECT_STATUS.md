@@ -1,38 +1,38 @@
 # Meridian project status
 
-Goal: measure collaborative prediction, disclosure and recovery on synthetic
-hospital cohorts. Phase 10 verification in progress. Branch feat/site-audit.
-Audit commits 5a9e62e and 7ce41e9 follow the verified a858efc transport fix.
-b7cbe97 makes durable reservations authoritative for display.
-Relevant commits include 41d6596, deac406, 9c6f9c7, 9b3fb42 and 849afde.
+The Windows synthetic demo runs on the stacked review branches through
+`test/flare-trial`. Run scripts/setup.ps1 once, then scripts/start.ps1.
+Open http://127.0.0.1:9210 and follow docs/DEMO_GUIDE.md. Use
+scripts/stop.ps1 for shutdown. Preserve site databases and checkpoints.
 
-- [x] Audit and migration. CPU CLI reproduced the five-cohort baseline.
-- [x] Six FastAPI processes, React views, four account roles, persistent SQLite
-  state, independent service keys and authenticated hospital RPC.
-- [x] Five hospital populations, local models, global inference and metrics.
-- [x] Invitations, selectable roster, pause, resume, weighted FedAvg, quorum,
-  independent validation, version history and rollback.
-- [x] Two tasks with four model choices, private training, cumulative RDP,
-  membership diagnostic and independent synthetic pretraining.
-- [x] Validation plots, CSV, model card, JSON and print-to-PDF workflow.
-- [x] Windows launch, shutdown and restart. Edge observed 5/5 connected.
-  Twenty-two tests passed, Ruff and mypy passed, Vite and TypeScript built.
-- [ ] Wider browser regression, deployment hardening and credential rotation.
-- [ ] Durable tamper detection, configurable clipping
-  and private optimization at equal spending. No secure aggregation.
-- [ ] Live registration beyond the fixed roster, configurable synthetic data
-  quality and IID profiles, end-to-end FLARE evaluation and scale benchmarks.
-- [x] Audit export and role enforcement verified in Edge and through the API.
-  An oversized authenticated RPC returned 413. Four valid sites published a
-  49-parameter model when one simulated change contained nonfinite values.
-- [ ] Resource dashboards, interruption stress tests and complete failure
-  coverage. Some faults are coordinator injections.
-- [ ] Docker verification. Docker and GitHub CLI unavailable on this machine.
+## Verified
 
-Use scripts/setup.ps1 once and scripts/start.ps1 to launch. See README.md.
-The failed initial certificate test left one invitation without recipients.
-Use Refresh invitations to retry. The privacy panel supports site ceilings and shows reserved mechanisms.
-Next verify interruption handling under concurrent load. GitHub credentials
-were unavailable for the audit push. Check remote status before publishing.
-Use only on a trusted developer machine. The local OS account controls all
-stores and credentials. Browser HTTP is loopback only.
+- Edge sign-in, five connected primary hospitals after restart, role checks,
+  local and global models, audit export, CSV and health views.
+- Two tasks and four model choices, invitations, weighted FedAvg, strict
+  majority, independent validation, version history and rollback.
+- Private training, cumulative RDP reservations, single-file rollback
+  detection and matched synthetic pretraining runs. Both ledger files
+  remain under one OS account. Joint rollback is outside this check.
+- Configurable seed, IID and shifted cohorts, learning rate and clipping.
+  See docs/EXPERIMENT_RESULTS.md for measured outcomes and limitations.
+- Separate scale demo with enrollment up to ten hospitals, process metrics,
+  27 accepted benchmark rounds, timeout, duplicate and quorum checks.
+- Access key rotation and mutual TLS certificate renewal on the isolated
+  demo. A retired certificate failed authentication.
+- 30 pytest tests passed. Ruff, mypy, TypeScript and Vite passed.
+- FLARE 2.9.1 controller weighting changed with reported optimizer steps.
+  Keep the custom runtime. See docs/FEDERATED_LEARNING.md for reproduction.
+
+## Open work
+
+- Provisioned FLARE transport and recovery evaluation. Windows simulator
+  workspace cleanup failed. Docker deployment was not exercised.
+- Separate OS identities and browser HTTPS before any remote use. Browser
+  access is loopback HTTP. Only internal hospital RPC uses mutual TLS.
+- Concurrent process interruption stress, configurable missingness and
+  repeated private comparisons. Some fault cases use coordinator injection.
+- Secure aggregation, distributed noise and adaptive clipping remain
+  research work. The coordinator sees individual site updates.
+
+Use synthetic records only. No clinical validation is claimed.
