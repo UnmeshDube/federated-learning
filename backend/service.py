@@ -63,6 +63,7 @@ class Command(BaseModel):
     rounds: int = Field(3, ge=1, le=20)
     noise: float = Field(0, ge=0, le=5)
     fault: str = Field("", max_length=40)
+    pretrain: bool = False
     target: int = Field(1, ge=1, le=5)
     version: int = Field(0, ge=0, le=20)
 

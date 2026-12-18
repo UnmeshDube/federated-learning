@@ -10,9 +10,9 @@ from fastapi import FastAPI, HTTPException
 from backend.service import Command
 from backend.transport import send
 from federation.aggregation.fedavg import Update, decide
-from hospital.datasets.cohorts import SIZES
+from hospital.datasets.cohorts import SIZES, validation_cases
 from hospital.training import fit, reserve
-from ml.catalog import MODELS, acceptable, build, evaluate, validation, vector
+from ml.catalog import MODELS, acceptable, build, dataset, evaluate, validation, vector
 
 FAULTS = ["Offline", "Invalid shape", "Duplicate", "Stale", "Extreme", "No quorum",
           "Corrupt labels", "Budget exhausted", "Incompatible", "Timeout"]
@@ -56,6 +56,9 @@ class Network:
             net = build(model, state)
             train, test = db.data(model)
             if body["action"] == "publish":
+                baseline = row.get("baseline")
+                if baseline:
+                    row["local_metrics"] = evaluate(model, build(model, baseline), train, test)
                 row.update(metrics=evaluate(model, net, train, test), version=body["version"],
                            state=state)
                 db.put(key, row)
@@ -78,6 +81,9 @@ class Network:
                     cost = 0
             except ValueError:
                 return {"error": "Budget exhausted"}
+            baseline = row.get("baseline", state)
+            row["baseline"] = fit(model, baseline, train, plan.steps, seed=42 + attempt*100 + db.site)
+            row["baseline_steps"] = row.get("baseline_steps", 0) + plan.steps
             new = fit(model, state, train, plan.steps, plan.noise,
                       seed=42 + attempt * 100 + db.site)
             reply = {"token": token, "delta": [x-y for x, y in zip(new, state)], "epsilon": cost}
@@ -118,6 +124,11 @@ class Network:
                     raise HTTPException(422)
                 run = secrets.token_hex(8)
                 state = vector(build(cmd.model))
+                if cmd.pretrain:
+                    if not cmd.noise:
+                        raise HTTPException(422)
+                    public = dataset(validation_cases(671345), cmd.model)
+                    state = fit(cmd.model, state, public, 200, seed=1007)
                 row = {"id": run, "plan": cmd.model_dump(), "versions": [state], "bytes": 0,
                        "status": "Inviting", "events": [], "version": 0}
                 for i in range(1, 6):
