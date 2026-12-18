@@ -26,6 +26,7 @@ class Network:
     def __init__(self, store):
         self.db = store
         self.lock = threading.Lock()
+        self.controls: dict[str, str] = {}
         self.internal = FastAPI(docs_url=None, openapi_url=None)
         self.internal.post("/work")(self.work)
         if not store.site:
@@ -47,10 +48,12 @@ class Network:
             if body["action"] == "invite" and not row:
                 row = {"id": body["id"], "plan": body["plan"], "status": "Invited"}
                 db.put(key, row)
+            if body["action"] == "invite" and row:
+                return {"status": row["status"]}
             if not row or row["plan"] != body["plan"] or row["status"] != "Accepted":
                 return {"error": "Not accepted"}
-            if body["action"] == "invite":
-                return {"accepted": True}
+            if body["action"] not in ("train", "publish"):
+                return {"error": "Invalid action"}
             model = plan.model
             state = body["state"]
             net = build(model, state)
@@ -122,6 +125,9 @@ class Network:
             if action == "create":
                 if cmd.model not in MODELS or (cmd.noise and cmd.noise < 1):
                     raise HTTPException(422)
+                if not cmd.roster or len(set(cmd.roster)) != len(cmd.roster) or not set(
+                        cmd.roster).issubset(range(1, 6)):
+                    raise HTTPException(422)
                 run = secrets.token_hex(8)
                 state = vector(build(cmd.model))
                 if cmd.pretrain:
@@ -131,12 +137,18 @@ class Network:
                     state = fit(cmd.model, state, public, 200, seed=1007)
                 row = {"id": run, "plan": cmd.model_dump(), "versions": [state], "bytes": 0,
                        "status": "Inviting", "events": [], "version": 0}
-                for i in range(1, 6):
-                    self.contact(i, {"action": "invite", "id": run, "plan": row["plan"]}, row)
+                self.invite(row)
                 db.put("run:" + run, row)
+                return {}
+            if row and action in ("pause", "stop") and row["status"] == "Running":
+                self.controls[key] = action
                 return {}
             if not row or row["status"] == "Running":
                 raise HTTPException(409)
+            if action == "refresh":
+                self.invite(row)
+                db.put(key, row)
+                return {}
             if action == "rollback" and cmd.version < len(row["versions"]):
                 row["version"] = cmd.version
                 row["status"] = "Restored"
@@ -145,13 +157,22 @@ class Network:
                 return {}
             if action != "start":
                 raise HTTPException(403)
+            self.controls.pop(key, None)
             row["status"] = "Running"
             db.put(key, row)
             threading.Thread(target=self.run, args=(row,), daemon=True).start()
             return {}
 
+    def invite(self, row):
+        answers = {}
+        for i in row["plan"].get("roster", range(1, 6)):
+            reply = self.contact(i, {"action": "invite", "id": row["id"],
+                                     "plan": row["plan"]}, row)
+            answers[str(i)] = reply.get("status", reply.get("error", "Unavailable"))
+        row["answers"] = answers
+
     def publish(self, row):
-        for i in range(1, 6):
+        for i in row["plan"].get("roster", range(1, 6)):
             self.contact(i, {"action": "publish", "id": row["id"], "plan": row["plan"],
                              "state": row["versions"][row["version"]],
                              "version": row["version"]}, row)
@@ -159,9 +180,20 @@ class Network:
     def run(self, row):
         key = "run:" + row["id"]
         plan = Command(**row["plan"])
-        counts = {str(i): n * 4 // 5 for i, n in enumerate(SIZES, 1)}
+        counts = {str(i): SIZES[i-1] * 4 // 5 for i in plan.roster}
         try:
-            for _ in range(plan.rounds):
+            remaining = row.get("remaining", plan.rounds)
+            for index in range(remaining):
+                signal = self.controls.pop(key, None)
+                if signal:
+                    row["status"] = "Paused" if signal == "pause" else "Stopped"
+                    if signal == "pause":
+                        row["remaining"] = remaining - index
+                    else:
+                        row.pop("remaining", None)
+                    self.publish(row)
+                    self.db.put(key, row)
+                    return
                 started = time.monotonic()
                 base = tuple(row["versions"][row["version"]])
                 attempt = len(row["events"]) + 1
@@ -177,6 +209,8 @@ class Network:
                     if fault in ("Offline", "Timeout") or (plan.fault == "No quorum" and i > 2):
                         notes[site] = fault or "Offline"
                         continue
+                    row["active_site"] = site
+                    self.db.put(key, row)
                     reply = self.contact(i, body, row)
                     if set(reply) != {"token", "delta", "epsilon"}:
                         notes[site] = reply.get("error", "Invalid")
@@ -190,6 +224,7 @@ class Network:
                     update = Update(site, tag, delta)
                     updates.extend([update] * (2 if fault == "Duplicate" else 1))
                     spent[site] = reply["epsilon"]
+                row.pop("active_site", None)
                 old = validation(plan.model, base)
                 result = decide(base, token, counts, updates,
                                 lambda _, w, old=old: acceptable(plan.model, old, validation(plan.model, w)))
@@ -205,6 +240,7 @@ class Network:
                 if result.reason != "accepted":
                     break
             self.publish(row)
+            row.pop("remaining", None)
             row["status"] = "Finished"
         except (httpx.HTTPError, ValueError, OSError, RuntimeError, TypeError):
             row["status"] = "Interrupted"

@@ -63,6 +63,7 @@ class Command(BaseModel):
     rounds: int = Field(3, ge=1, le=20)
     noise: float = Field(0, ge=0, le=5)
     fault: str = Field("", max_length=40)
+    roster: list[int] = Field(default_factory=lambda: [1, 2, 3, 4, 5])
     pretrain: bool = False
     target: int = Field(1, ge=1, le=5)
     version: int = Field(0, ge=0, le=20)
@@ -112,6 +113,11 @@ def service(store, extension=None):
             if len(cmd.inputs) != 4 or not all(0 <= n <= 1 for n in cmd.inputs):
                 raise HTTPException(422)
             records = [r for r in store.entries("local:") if r["model"] == cmd.model]
+            if cmd.run:
+                row = store.get("run:" + cmd.run)
+                if not row or row["plan"]["model"] != cmd.model or "state" not in row:
+                    raise HTTPException(409, "Global version unavailable")
+                records = [row]
             if not records:
                 raise HTTPException(409, "Train a local model first")
             p = build(cmd.model, records[0]["state"])(torch.tensor(cmd.inputs)).item()
