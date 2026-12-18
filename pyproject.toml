@@ -8,5 +8,5 @@ dependencies = ["torch==2.13.0", "opacus==1.6.0", "fastapi==0.141.1", "uvicorn==
 include = ["hospital*", "analytics*", "ml*", "backend*", "federation*"]
 
 [[tool.mypy.overrides]]
-module = ["opacus.*", "psutil.*"]
+module = ["opacus.*", "psutil.*", "nvflare.*"]
 ignore_missing_imports = true

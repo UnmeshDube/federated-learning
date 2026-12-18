@@ -31,3 +31,18 @@ This test does not establish the behavior of a provisioned FLARE controller.
 Keep the custom runtime until a FLARE workflow passes identity, duplicate,
 accounting, transport, quorum and recovery tests with one round owner.
 No FLARE security or end-to-end compatibility claim follows from this trial.
+
+### Controller weighting trial
+
+In a separate Python environment with nvflare==2.9.1 installed, run
+`python scripts/flare_trial.py`. The probe passes synthetic executor replies
+through the controller's streaming accumulator using a mock site context.
+It relies on private methods and should be reviewed before upgrading.
+
+With registered counts 400, 600 and 1000 and coefficients 0.50, 0.45 and
+0.38, the controller returned 0.42500000 for one step each. Changing only
+the first site's reported steps to 100 produced 0.49639423. The result
+matches multiplying counts by steps. Any integration must enforce registered
+counts independently of reported steps and repeat the test over mutual TLS.
+The Windows simulator could not clean its locked workspace (WinError 32).
+This probe exercises neither the network nor the full round lifecycle.
