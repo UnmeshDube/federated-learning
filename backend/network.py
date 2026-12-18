@@ -107,7 +107,7 @@ class Network:
                                   seed=42 + attempt*100 + db.site, rate=plan.rate)
             row["baseline_steps"] = row.get("baseline_steps", 0) + plan.steps
             new = fit(model, state, train, plan.steps, plan.noise,
-                      seed=42 + attempt * 100 + db.site, rate=plan.rate)
+                      seed=42 + attempt * 100 + db.site, rate=plan.rate, clip=plan.clip)
             reply = {"token": token, "delta": [x-y for x, y in zip(new, state)], "epsilon": cost}
             row.update(attempt=attempt, reply=reply, token=token)
             db.put(key, row)

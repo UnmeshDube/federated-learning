@@ -74,6 +74,7 @@ class Command(BaseModel):
     seed: int = Field(42, ge=0, le=1000000)
     iid: bool = False
     imbalance: float = Field(0, ge=-1, le=1)
+    clip: float = Field(1., ge=.5, le=1.)
     rate: float = Field(.1, ge=.001, le=.3)
     pretrain: bool = False
     target: int = Field(1, ge=1, le=5)

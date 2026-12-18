@@ -77,7 +77,9 @@ def reserve(path, steps, noise, limit=LIMIT):
     return cost
 
 
-def fit(model, state, data, steps, noise=0., seed=42, rate=.1):
+def fit(model, state, data, steps, noise=0., seed=42, rate=.1, clip=1.):
+    if not .5 <= clip <= 1.:
+        raise ValueError("invalid patient bound")
     x, y = data
     net = build(model, state)
     rng = torch.Generator().manual_seed(secrets.randbits(63) if noise else seed)
@@ -85,7 +87,7 @@ def fit(model, state, data, steps, noise=0., seed=42, rate=.1):
         net = GradSampleModule(net)
     optimizer = torch.optim.SGD(net.parameters(), lr=rate)
     if noise:
-        optimizer = DPOptimizer(optimizer, noise_multiplier=noise, max_grad_norm=1.,
+        optimizer = DPOptimizer(optimizer, noise_multiplier=noise, max_grad_norm=clip,
                                 expected_batch_size=len(y) // 20,
                                 generator=torch.Generator().manual_seed(secrets.randbits(63)))
     for _ in range(steps):
