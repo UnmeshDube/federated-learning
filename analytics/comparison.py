@@ -1,4 +1,4 @@
-"""Run with python compare.py (PyTorch 2.13). Synthetic, non-private only."""
+"""Run with python -m analytics.comparison (PyTorch 2.13). Synthetic, non-private only."""
 import argparse
 import json
 import platform
@@ -8,18 +8,9 @@ from uuid import uuid4
 
 import torch
 
-try:
-    from hospital.datasets.cohorts import SIZES, validation_cases
-except ModuleNotFoundError:
-    from cohorts import SIZES, validation_cases
-try:
-    from federation.aggregation.fedavg import decide
-except ModuleNotFoundError:
-    from fedavg import decide
-try:
-    from ml.tasks.readmission import ZERO, Hospital, passes, tensors
-except ModuleNotFoundError:
-    from readmission import ZERO, Hospital, passes, tensors
+from federation.aggregation.fedavg import decide
+from hospital.datasets.cohorts import SIZES, validation_cases
+from ml.tasks.readmission import ZERO, Hospital, passes, tensors
 
 
 def compare(seed, sizes=SIZES, fraction=.8, rounds=20, steps=10, rate=.1, probability=.05):

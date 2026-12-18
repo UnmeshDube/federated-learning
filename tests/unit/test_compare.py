@@ -1,10 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-try:
-    from analytics.comparison import compare
-except ModuleNotFoundError:
-    from compare import compare
+from analytics.comparison import compare
 
 
 class ComparisonTests(unittest.TestCase):
