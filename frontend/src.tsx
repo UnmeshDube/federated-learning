@@ -68,7 +68,14 @@ function App(){
  <button onClick={()=>act('toggle')}>{data.online?'Disconnect':'Reconnect'}</button> <button onClick={()=>T('Training')}>Local training</button></article>:
  <article><h2><Network/> Hospital network</h2><p>Open a hospital in a separate tab to review invitations and local outcomes.</p>
  {data.nodes.map((on:boolean,i:number)=><div className="node" key={i}><Building2/>{links[i+1]}<b>{on?'Online':'Offline'}</b></div>)}</article>}</>}
- {hospital&&tab==='Privacy'&&<article>{metrics({'Cumulative epsilon':data.epsilon,'Limit':8,'Delta':'0.000001','Clip norm':1})}
+ {hospital&&tab==='Privacy'&&<article>{metrics({'Cumulative epsilon':data.epsilon,'Limit':data.budget??8,'Delta':'0.000001','Clip norm':1})}
+ <form onSubmit={e=>{e.preventDefault();act('budget',{budget:Number(new FormData(e.currentTarget).get('limit'))})}}>
+ <label>Site ceiling for future private updates (0 to 8)
+ <input name="limit" type="number" step="0.01" min="0" max="8" defaultValue={data.budget??8} required/></label>
+ <button disabled={busy}>Save ceiling</button></form>
+ <h3>Reserved mechanisms</h3>
+ {data.mechanisms?.map(([noise,q,steps]:number[],index:number)=>
+ <p key={index}>{steps} steps / sampling {q*100}% / noise multiplier {noise}</p>)}
  <p>Opacus RDP accounting covers private model updates only. The coordinator sees individual updates. Local diagnostics and ordinary training are outside this accounting.</p></article>}
  {hospital&&tab==='Training'&&<><article>{picker}<button disabled={busy} onClick={()=>act('train',{steps:100})}>Train locally</button> 100 steps / non-private</article>
  {history.map((r,i)=><article key={i}><h2>{r.model}</h2>{metrics(r.metrics)}</article>)}</>}

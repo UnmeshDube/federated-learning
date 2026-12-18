@@ -64,6 +64,7 @@ class Command(BaseModel):
     noise: float = Field(0, ge=0, le=5)
     fault: str = Field("", max_length=40)
     roster: list[int] = Field(default_factory=lambda: [1, 2, 3, 4, 5])
+    budget: float = Field(8, ge=0, le=8)
     pretrain: bool = False
     target: int = Field(1, ge=1, le=5)
     version: int = Field(0, ge=0, le=20)

@@ -78,7 +78,7 @@ class Network:
             try:
                 if plan.noise:
                     cost = reserve(db.path, plan.steps, plan.noise,
-                                   0 if fault == "Budget exhausted" else 8)
+                                   0 if fault == "Budget exhausted" else db.get("budget", 8))
                 else:
                     cost = 0
             except ValueError:
@@ -107,12 +107,16 @@ class Network:
         key = "run:" + cmd.run
         if action == "status":
             if db.site:
-                return {"online": db.get("online", True), **snapshot(db.path)}
+                return {"online": db.get("online", True), "budget": db.get("budget", 8),
+                        **snapshot(db.path)}
             return {"nodes": [self.contact(i, {"action": "ping"}).get("online", False)
                               for i in range(1, 6)], "faults": FAULTS}
         with self.lock:
             row = db.get(key)
             if db.site:
+                if action == "budget":
+                    db.put("budget", cmd.budget)
+                    return {}
                 if action == "toggle":
                     db.put("online", not db.get("online", True))
                     return {}

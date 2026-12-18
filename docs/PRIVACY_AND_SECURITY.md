@@ -13,7 +13,8 @@ with probability 0.05. The RDP ledger reserves the block before fitting at
 delta 1e-6 and cumulative epsilon limit 8 across all tasks. Local baselines
 and diagnostics are outside the mechanism. A repeated identical assignment
 uses its cached result. Interrupted reservations can overcount. The displayed
-epsilon is a snapshot and can lag a reservation after a crash. No guarantee
+epsilon is recomputed from the ledger. Lowering the local ceiling blocks
+future reservations over that ceiling without changing spent epsilon. No guarantee
 covers resplitting after population changes, non-private releases, arbitrary
 code execution, database tampering, or the entire demonstration.
 
