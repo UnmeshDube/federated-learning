@@ -1,0 +1,200 @@
+import hashlib
+import json
+import secrets
+import threading
+import time
+
+import httpx
+from fastapi import FastAPI, HTTPException
+
+from backend.service import Command
+from backend.transport import send
+from federation.aggregation.fedavg import Update, decide
+from hospital.datasets.cohorts import SIZES
+from hospital.training import fit, reserve
+from ml.catalog import MODELS, acceptable, build, evaluate, validation, vector
+
+FAULTS = ["Offline", "Invalid shape", "Duplicate", "Stale", "Extreme", "No quorum",
+          "Corrupt labels", "Budget exhausted", "Incompatible", "Timeout"]
+
+
+def digest(work):
+    return hashlib.sha256(json.dumps(work, sort_keys=True).encode()).hexdigest()
+
+
+class Network:
+    def __init__(self, store):
+        self.db = store
+        self.lock = threading.Lock()
+        self.internal = FastAPI(docs_url=None, openapi_url=None)
+        self.internal.post("/work")(self.work)
+        if not store.site:
+            for row in store.entries("run:"):
+                if row["status"] == "Running":
+                    row["status"] = "Interrupted"
+                    store.put("run:" + row["id"], row)
+
+    def work(self, body: dict):
+        with self.lock:
+            db = self.db
+            if body["action"] == "ping":
+                return {"online": db.get("online", True)}
+            if not db.get("online", True):
+                return {"error": "Offline"}
+            key = "run:" + body["id"]
+            row = db.get(key)
+            plan = Command(**body["plan"])
+            if body["action"] == "invite" and not row:
+                row = {"id": body["id"], "plan": body["plan"], "status": "Invited"}
+                db.put(key, row)
+            if not row or row["plan"] != body["plan"] or row["status"] != "Accepted":
+                return {"error": "Not accepted"}
+            if body["action"] == "invite":
+                return {"accepted": True}
+            model = plan.model
+            state = body["state"]
+            net = build(model, state)
+            train, test = db.data(model)
+            if body["action"] == "publish":
+                row.update(metrics=evaluate(model, net, train, test), version=body["version"],
+                           state=state)
+                db.put(key, row)
+                return {"saved": True}
+            attempt = body["attempt"]
+            token = digest(body)
+            if row.get("attempt", 0) >= attempt:
+                if row.get("token") == token:
+                    return row["reply"]
+                return {"error": "Stale"}
+            fault = plan.fault if plan.target == db.site else ""
+            if fault == "Corrupt labels":
+                train = train[0], 1 - train[1]
+            try:
+                if plan.noise:
+                    cost = reserve(db.path, plan.steps, plan.noise,
+                                   0 if fault == "Budget exhausted" else 8)
+                    db.put("epsilon", cost)
+                else:
+                    cost = 0
+            except ValueError:
+                return {"error": "Budget exhausted"}
+            new = fit(model, state, train, plan.steps, plan.noise,
+                      seed=42 + attempt * 100 + db.site)
+            reply = {"token": token, "delta": [x-y for x, y in zip(new, state)], "epsilon": cost}
+            row.update(attempt=attempt, reply=reply, token=token)
+            db.put(key, row)
+            return reply
+
+    def contact(self, site, payload, row=None):
+        try:
+            reply, down, up = send(self.db.root.parent, site, payload)
+            if row is not None:
+                row["bytes"] += up + down
+            return reply
+        except (httpx.HTTPError, ValueError, OSError, RuntimeError, TypeError):
+            return {"error": "Unavailable"}
+
+    def __call__(self, action, cmd):
+        db = self.db
+        key = "run:" + cmd.run
+        if action == "status":
+            if db.site:
+                return {"online": db.get("online", True), "epsilon": db.get("epsilon", 0)}
+            return {"nodes": [self.contact(i, {"action": "ping"}).get("online", False)
+                              for i in range(1, 6)], "faults": FAULTS}
+        with self.lock:
+            row = db.get(key)
+            if db.site:
+                if action == "toggle":
+                    db.put("online", not db.get("online", True))
+                    return {}
+                if row and action in ("accept", "decline"):
+                    row["status"] = "Accepted" if action == "accept" else "Declined"
+                    db.put(key, row)
+                    return {}
+                raise HTTPException(403)
+            if action == "create":
+                if cmd.model not in MODELS or (cmd.noise and cmd.noise < 1):
+                    raise HTTPException(422)
+                run = secrets.token_hex(8)
+                state = vector(build(cmd.model))
+                row = {"id": run, "plan": cmd.model_dump(), "versions": [state], "bytes": 0,
+                       "status": "Inviting", "events": [], "version": 0}
+                for i in range(1, 6):
+                    self.contact(i, {"action": "invite", "id": run, "plan": row["plan"]}, row)
+                db.put("run:" + run, row)
+                return {}
+            if not row or row["status"] == "Running":
+                raise HTTPException(409)
+            if action == "rollback" and cmd.version < len(row["versions"]):
+                row["version"] = cmd.version
+                row["status"] = "Restored"
+                self.publish(row)
+                db.put(key, row)
+                return {}
+            if action != "start":
+                raise HTTPException(403)
+            row["status"] = "Running"
+            db.put(key, row)
+            threading.Thread(target=self.run, args=(row,), daemon=True).start()
+            return {}
+
+    def publish(self, row):
+        for i in range(1, 6):
+            self.contact(i, {"action": "publish", "id": row["id"], "plan": row["plan"],
+                             "state": row["versions"][row["version"]],
+                             "version": row["version"]}, row)
+
+    def run(self, row):
+        key = "run:" + row["id"]
+        plan = Command(**row["plan"])
+        counts = {str(i): n * 4 // 5 for i, n in enumerate(SIZES, 1)}
+        try:
+            for _ in range(plan.rounds):
+                started = time.monotonic()
+                base = tuple(row["versions"][row["version"]])
+                attempt = len(row["events"]) + 1
+                body = {"action": "train", "id": row["id"], "attempt": attempt,
+                        "plan": row["plan"], "version": row["version"], "state": base}
+                token = digest(body)
+                updates = []
+                notes = {}
+                spent = {}
+                for site in counts:
+                    i = int(site)
+                    fault = plan.fault if plan.target == i else ""
+                    if fault in ("Offline", "Timeout") or (plan.fault == "No quorum" and i > 2):
+                        notes[site] = fault or "Offline"
+                        continue
+                    reply = self.contact(i, body, row)
+                    if set(reply) != {"token", "delta", "epsilon"}:
+                        notes[site] = reply.get("error", "Invalid")
+                        continue
+                    delta = tuple(reply["delta"])
+                    if fault == "Invalid shape":
+                        delta = delta[:-1]
+                    if fault == "Extreme":
+                        delta = (100.,) * len(base)
+                    tag = "" if fault in ("Stale", "Incompatible") else reply["token"]
+                    update = Update(site, tag, delta)
+                    updates.extend([update] * (2 if fault == "Duplicate" else 1))
+                    spent[site] = reply["epsilon"]
+                old = validation(plan.model, base)
+                result = decide(base, token, counts, updates,
+                                lambda _, w, old=old: acceptable(plan.model, old, validation(plan.model, w)))
+                if result.reason == "accepted":
+                    row["version"] = len(row["versions"])
+                    row["versions"].append(result.state)
+                row["events"].append({"attempt": attempt, "decision": result.reason,
+                                      "version": row["version"], "shares": result.shares,
+                                      "errors": notes, "rejected": result.rejected,
+                                      "validation": validation(plan.model, result.state),
+                                      "epsilon": spent, "seconds": time.monotonic() - started})
+                self.db.put(key, row)
+                if result.reason != "accepted":
+                    break
+            self.publish(row)
+            row["status"] = "Finished"
+        except (httpx.HTTPError, ValueError, OSError, RuntimeError, TypeError):
+            row["status"] = "Interrupted"
+        self.db.put(key, row)
