@@ -70,7 +70,7 @@ class Network:
             model = plan.model
             state = body["state"]
             net = build(model, state)
-            train, test = db.data(model)
+            train, test = db.data(model, plan)
             if body["action"] == "publish":
                 baseline = row.get("baseline")
                 if baseline:
@@ -103,10 +103,11 @@ class Network:
                     return {"error": "Budget exhausted"}
                 return {"error": "Ledger unavailable"}
             baseline = row.get("baseline", state)
-            row["baseline"] = fit(model, baseline, train, plan.steps, seed=42 + attempt*100 + db.site)
+            row["baseline"] = fit(model, baseline, train, plan.steps,
+                                  seed=42 + attempt*100 + db.site, rate=plan.rate)
             row["baseline_steps"] = row.get("baseline_steps", 0) + plan.steps
             new = fit(model, state, train, plan.steps, plan.noise,
-                      seed=42 + attempt * 100 + db.site)
+                      seed=42 + attempt * 100 + db.site, rate=plan.rate)
             reply = {"token": token, "delta": [x-y for x, y in zip(new, state)], "epsilon": cost}
             row.update(attempt=attempt, reply=reply, token=token)
             db.put(key, row)

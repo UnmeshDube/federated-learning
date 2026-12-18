@@ -77,13 +77,13 @@ def reserve(path, steps, noise, limit=LIMIT):
     return cost
 
 
-def fit(model, state, data, steps, noise=0., seed=42):
+def fit(model, state, data, steps, noise=0., seed=42, rate=.1):
     x, y = data
     net = build(model, state)
     rng = torch.Generator().manual_seed(secrets.randbits(63) if noise else seed)
     if noise:
         net = GradSampleModule(net)
-    optimizer = torch.optim.SGD(net.parameters(), lr=.1)
+    optimizer = torch.optim.SGD(net.parameters(), lr=rate)
     if noise:
         optimizer = DPOptimizer(optimizer, noise_multiplier=noise, max_grad_norm=1.,
                                 expected_batch_size=len(y) // 20,
