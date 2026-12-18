@@ -12,6 +12,7 @@ function metrics(values:Data={}){
 function App(){
  const [info,I]=useState<Data>(),[data,D]=useState<Data>(),[error,E]=useState('')
  const [model,M]=useState('Readmission'),[busy,B]=useState(false),[result,R]=useState('')
+ const [audit,A]=useState<Data[]>([])
  const [source,S]=useState(''),[roster,L]=useState([1,2,3,4,5])
  const [tab,T]=useState('Overview'),[dark,H]=useState(false)
  async function api(action:string,body:Data={}){
@@ -28,8 +29,9 @@ function App(){
    B(true); E('')
    try{
     const r=await api(action,action==='login'?body:{model,...body})
+    if(action==='audit')A(r)
     if(action==='login')sessionStorage.token=r.token
-    if(action==='logout'){sessionStorage.clear();D(undefined);T('Overview');R('')}
+    if(action==='logout'){sessionStorage.clear();A([]);D(undefined);T('Overview');R('')}
     if(action==='predict')R(model.startsWith('Stay')?r.value.toFixed(2)+' days':(100*r.value).toFixed(1)+'% readmission risk')
     if(action==='create')T('Studies')
     await refresh()
@@ -44,6 +46,7 @@ function App(){
  const picker=<label>Prediction model<select value={model} onChange={e=>{M(e.target.value);R('');S('')}}>
  {info.models.map((m:string)=><option key={m}>{m}</option>)}</select></label>
  const nav=hospital?['Overview','Training','Studies','Prediction','Privacy']:['Overview','Studies','Research','Security']
+ if(admin||hospital)nav.push('Audit')
  const links=info.names.map((n:string,i:number)=><a key={i} href={'http://127.0.0.1:'+(9210+i)} target="_blank" rel="noreferrer">
  {n}<ArrowUpRight size={15}/></a>)
  if(!data)return <section className="landing"><article>{brand}<small>Federated healthcare research</small>
@@ -55,12 +58,18 @@ function App(){
  <button disabled={busy}>Sign in</button><p role="alert">{error}</p><small>Synthetic data only</small></form></section>
  const runs:Data[]=data.runs, last=runs[0],history:Data[]=data.history||[]
  return <section className={dark?'shell dark':'shell'}><aside>{brand}<small>{data.role} workspace</small>
- {nav.map(n=><button key={n} className={tab===n?'active':''} onClick={()=>T(n)}>{n}</button>)}
+ {nav.map(n=><button key={n} className={tab===n?'active':''} onClick={()=>{T(n);if(n==='Audit')act('audit')}}>{n}</button>)}
  <footer><ShieldCheck/> Synthetic research<br/>No clinical use</footer></aside>
  <main><header><span>{info.name}</span><button title="Toggle theme" onClick={()=>H(!dark)}><Moon size={17}/></button>
  <button onClick={()=>act('logout')}><LogOut size={16}/> Sign out</button></header>
  <small>Workspace / {tab}</small><h1>{tab==='Overview'?(hospital?'Hospital overview':'Federation overview'):tab}</h1>
  {error&&<p role="alert">{error}</p>}{busy&&<p>Processing request...</p>}
+ {tab==='Audit'&&(admin||hospital)&&<article><h2>Recent service activity</h2>
+ <button onClick={()=>act('audit')}>Refresh log</button>
+ <a download="audit.json" href={'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(audit,null,2))}>Download audit</a>
+ {audit.map((item,i)=><div className="node" key={i}>
+ <small>{new Date(item.time*1000).toLocaleString()}</small>{item.role}<b>{item.event}</b></div>)}
+ </article>}
  {tab==='Overview'&&<>{metrics(hospital?{'Training patients':data.train,'Test patients':data.test,'Local models':history.length,'Connection':data.online?'Online':'Offline'}:
  {'Online hospitals':data.nodes.filter(Boolean).length+' / 5','Studies':runs.length,'Latest version':last?.version??'-','Latest payload bytes':last?.bytes??0})}
  {hospital?<article><h2>Local dataset</h2>{picker}<p>Scaled means for the training split. One synthetic episode per patient.</p>
@@ -78,7 +87,7 @@ function App(){
  <p key={index}>{steps} steps / sampling {q*100}% / noise multiplier {noise}</p>)}
  <p>Opacus RDP accounting covers private model updates only. The coordinator sees individual updates. Local diagnostics and ordinary training are outside this accounting.</p></article>}
  {hospital&&tab==='Training'&&<><article>{picker}<button disabled={busy} onClick={()=>act('train',{steps:100})}>Train locally</button> 100 steps / non-private</article>
- {history.map((r,i)=><article key={i}><h2>{r.model}</h2>{metrics(r.metrics)}</article>)}</>}
+ {history.map((r,i)=><article key={i}><h2>{r.model}</h2><p>{r.steps} steps {r.seconds&&'/ '+r.seconds.toFixed(2)+' s'}</p>{metrics(r.metrics)}</article>)}</>}
  {hospital&&tab==='Prediction'&&<article>{picker}<form onSubmit={e=>{e.preventDefault();act('predict',{run:source,inputs:Array.from(new FormData(e.currentTarget).values()).map(Number)})}}>
  <label>Model source<select value={source} onChange={e=>{S(e.target.value);R('')}}>
  <option value="">Latest standalone model</option>
