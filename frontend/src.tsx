@@ -12,6 +12,7 @@ function metrics(values:Data={}){
 function App(){
  const [info,I]=useState<Data>(),[data,D]=useState<Data>(),[error,E]=useState('')
  const [model,M]=useState('Readmission'),[busy,B]=useState(false),[result,R]=useState('')
+ const [source,S]=useState(''),[roster,L]=useState([1,2,3,4,5])
  const [tab,T]=useState('Overview'),[dark,H]=useState(false)
  async function api(action:string,body:Data={}){
    const res=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json',
@@ -40,7 +41,7 @@ function App(){
  if(!info)return <main>{error||'Connecting to Meridian...'}</main>
  const hospital=!!info.site, admin=data?.role==='admin'
  const brand=<h2><Activity/> Meridian</h2>
- const picker=<label>Prediction model<select value={model} onChange={e=>{M(e.target.value);R('')}}>
+ const picker=<label>Prediction model<select value={model} onChange={e=>{M(e.target.value);R('');S('')}}>
  {info.models.map((m:string)=><option key={m}>{m}</option>)}</select></label>
  const nav=hospital?['Overview','Training','Studies','Prediction','Privacy']:['Overview','Studies','Research','Security']
  const links=info.names.map((n:string,i:number)=><a key={i} href={'http://127.0.0.1:'+(9210+i)} target="_blank" rel="noreferrer">
@@ -71,28 +72,40 @@ function App(){
  <p>Opacus RDP accounting covers private model updates only. The coordinator sees individual updates. Local diagnostics and ordinary training are outside this accounting.</p></article>}
  {hospital&&tab==='Training'&&<><article>{picker}<button disabled={busy} onClick={()=>act('train',{steps:100})}>Train locally</button> 100 steps / non-private</article>
  {history.map((r,i)=><article key={i}><h2>{r.model}</h2>{metrics(r.metrics)}</article>)}</>}
- {hospital&&tab==='Prediction'&&<article>{picker}<form onSubmit={e=>{e.preventDefault();act('predict',{inputs:Array.from(new FormData(e.currentTarget).values()).map(Number)})}}>
- <p>Enter normalized synthetic inputs between 0 and 1. Uses the latest local model.</p>
+ {hospital&&tab==='Prediction'&&<article>{picker}<form onSubmit={e=>{e.preventDefault();act('predict',{run:source,inputs:Array.from(new FormData(e.currentTarget).values()).map(Number)})}}>
+ <label>Model source<select value={source} onChange={e=>{S(e.target.value);R('')}}>
+ <option value="">Latest standalone model</option>
+ {runs.filter(r=>r.plan.model===model&&r.version>0).map(r=><option key={r.id} value={r.id}>
+ {r.plan.noise?'Private':'Ordinary'} global v{r.version} / {r.id}</option>)}</select></label>
+ <p>Enter normalized synthetic inputs between 0 and 1. Predictions stay on this site.</p>
  {(model.startsWith('Stay')?['Age','Admissions','Conditions','Emergency']:['Age','Admissions','Stay','Conditions']).map(s=>
  <label key={s}>{s}<input name={s} type="number" min="0" max="1" step="0.01" defaultValue="0.25" required/></label>)}
  <button>Predict</button><h2>{result}</h2></form></article>}
  {tab==='Research'&&<Research runs={runs}/>}
  {admin&&['Overview','Security','Research'].includes(tab)&&<article><h2>New federation study</h2>
- <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act('create',{steps:Number(f.get('steps')),rounds:Number(f.get('rounds')),pretrain:f.get('noise')==='pre',noise:f.get('noise')==='pre'?1.5:Number(f.get('noise')),fault:f.get('fault')||'',target:Number(f.get('target')||1)})}}>
+ <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act('create',{roster,steps:Number(f.get('steps')),rounds:Number(f.get('rounds')),pretrain:f.get('noise')==='pre',noise:f.get('noise')==='pre'?1.5:Number(f.get('noise')),fault:f.get('fault')||'',target:Number(f.get('target')||1)})}}>
  <div className="grid">{picker}<label>Rounds<input name="rounds" type="number" min="1" max="20" defaultValue="3"/></label>
  <label>Local steps<input name="steps" type="number" min="1" max="200" defaultValue="10"/></label>
  <label>Training<select name="noise"><option value="0">Ordinary FedAvg</option><option value="1.5">Private / noise 1.5</option><option value="2">Private / noise 2</option><option value="pre">Pretrained DP / noise 1.5</option></select></label>
  {tab==='Security'&&<><label>Simulation<select name="fault">{data.faults.map((s:string)=><option key={s}>{s}</option>)}</select></label>
  <label>Site number<input name="target" type="number" min="1" max="5" defaultValue="1"/></label></>}</div>
- <button disabled={busy}>Invite five hospitals</button></form></article>}
+ <details><summary>Participants / {roster.length} selected</summary>
+ {info.names.slice(1).map((name:string,i:number)=><label key={name} style={{display:'flex'}}>
+ <input style={{width:18}} type="checkbox" checked={roster.includes(i+1)} onChange={e=>L(e.target.checked?[...roster,i+1]:roster.filter(n=>n!==i+1))}/>{name}</label>)}</details>
+ <br/><button disabled={busy||roster.length<2}>{roster.length===5?'Invite five hospitals':'Invite selected hospitals'}</button></form></article>}
  {['Studies','Research','Security'].includes(tab)&&!runs.length&&<article>No studies yet. Create an invitation from the federation office.</article>}
  {['Studies','Research','Security'].includes(tab)&&runs.map(r=><article key={r.id}>
  <small>{r.id} / {r.status}</small><h2>{r.plan.model} {r.plan.pretrain?' / pretrained ':''} {r.plan.fault}</h2>
- <p>{r.plan.rounds} rounds &middot; {r.plan.steps} steps &middot; {r.plan.noise?'DP noise '+r.plan.noise:'Non-private'} &middot; quorum 3 of 5</p>
+ <p>{r.plan.rounds} rounds &middot; {r.plan.steps} steps &middot; {r.plan.noise?'DP noise '+r.plan.noise:'Non-private'} &middot; quorum {Math.floor((r.plan.roster?.length??5)/2)+1} of {r.plan.roster?.length??5}</p>
  {hospital?<><p>Participating sends model changes and training privacy expenditure to the coordinator.</p>
  <button onClick={()=>act('accept',{run:r.id})}>Accept</button> <button onClick={()=>act('decline',{run:r.id})}>Decline</button>
  {r.metrics&&<><h3>Global v{r.version}</h3>{metrics(r.metrics)}<h3>Local baseline / {r.baseline_steps??0} steps</h3>{r.local_metrics?metrics(r.local_metrics):<p>No paired baseline available</p>}</>}</>:
- <>{admin&&<button disabled={busy||r.status==='Running'} onClick={()=>act('start',{run:r.id})}>Start rounds</button>}
+ <>{admin&&<button disabled={busy||r.status==='Running'} onClick={()=>act('start',{run:r.id})}>{r.status==='Paused'?'Resume':'Start rounds'}</button>}
+ {admin&&r.status!=='Running'&& <button onClick={()=>act('refresh',{run:r.id})}>Refresh invitations</button>}
+ {r.status==='Running'&&<p>Current site {r.active_site??'pending'} {admin&&<>
+ <button onClick={()=>act('pause',{run:r.id})}>Pause after round</button>
+ <button onClick={()=>act('stop',{run:r.id})}>Stop after round</button></>}</p>}
+ {r.answers&&<p>Last invitation check / {Object.entries(r.answers).map(([k,v])=>k+' '+v).join(' / ')}</p>}
  <a download={'study-'+r.id+'.json'} href={'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(r,null,2))}>Download JSON</a>
  <Report run={r}/><p>Version {r.version} / {r.bytes} payload bytes</p>
  {r.events.map((v:Data)=><div className="event" key={v.attempt}><b>Round {v.attempt} / {v.decision}</b>
