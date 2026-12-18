@@ -3,6 +3,7 @@ import json
 import secrets
 import sqlite3
 from contextlib import closing
+from functools import lru_cache
 
 import torch
 from opacus.accountants import RDPAccountant
@@ -21,20 +22,49 @@ def initialize(path):
         db.execute("INSERT INTO ledger VALUES ('[]')")
 
 
+def _account(raw):
+    entries = json.loads(raw)
+    if not isinstance(entries, list):
+        raise TypeError("invalid ledger")
+    account = RDPAccountant()
+    for sigma, probability, count in entries:
+        if not (1 <= sigma <= 5 and probability == .05 and type(count) is int and count > 0):
+            raise ValueError("invalid mechanism history")
+        account.history.append((sigma, probability, count))
+    return account
+
+
+@lru_cache(maxsize=32)
+def _epsilon(raw):
+    account = _account(raw)
+    return account.get_epsilon(delta=DELTA) if account.history else 0.
+
+
+def snapshot(path):
+    with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
+        [(raw,)] = db.execute("SELECT history FROM ledger").fetchall()
+        return {"epsilon": _epsilon(raw), "mechanisms": json.loads(raw)}
+
+
 def reserve(path, steps, noise, limit=LIMIT):
-    if noise < 1 or steps < 1:
+    if not 1 <= noise <= 5 or steps < 1:
         raise ValueError("invalid privacy plan")
     with closing(sqlite3.connect(f"file:{path}?mode=rw", uri=True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        account = RDPAccountant()
         [(history,)] = db.execute("SELECT history FROM ledger").fetchall()
-        account.history = [tuple(entry) for entry in json.loads(history)]
+        account = _account(history)
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='items'").fetchone():
+            prior = db.execute("SELECT v FROM items WHERE k='epsilon'").fetchone()
+            if prior and _epsilon(history) + 1e-10 < json.loads(prior[0]):
+                raise ValueError("inconsistent ledger")
         for _ in range(steps):
             account.step(noise_multiplier=noise, sample_rate=.05)
         cost = account.get_epsilon(delta=DELTA)
         if not 0 < cost <= min(limit, LIMIT):
             raise ValueError("budget exhausted")
         db.execute("UPDATE ledger SET history=?", (json.dumps(account.history),))
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='items'").fetchone():
+            db.execute("INSERT OR REPLACE INTO items VALUES ('epsilon',?)", (json.dumps(cost),))
     return cost
 
 

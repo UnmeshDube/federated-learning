@@ -11,7 +11,7 @@ from backend.service import Command
 from backend.transport import send
 from federation.aggregation.fedavg import Update, decide
 from hospital.datasets.cohorts import SIZES, validation_cases
-from hospital.training import fit, reserve
+from hospital.training import fit, reserve, snapshot
 from ml.catalog import MODELS, acceptable, build, dataset, evaluate, validation, vector
 
 FAULTS = ["Offline", "Invalid shape", "Duplicate", "Stale", "Extreme", "No quorum",
@@ -79,7 +79,6 @@ class Network:
                 if plan.noise:
                     cost = reserve(db.path, plan.steps, plan.noise,
                                    0 if fault == "Budget exhausted" else 8)
-                    db.put("epsilon", cost)
                 else:
                     cost = 0
             except ValueError:
@@ -108,7 +107,7 @@ class Network:
         key = "run:" + cmd.run
         if action == "status":
             if db.site:
-                return {"online": db.get("online", True), "epsilon": db.get("epsilon", 0)}
+                return {"online": db.get("online", True), **snapshot(db.path)}
             return {"nodes": [self.contact(i, {"action": "ping"}).get("online", False)
                               for i in range(1, 6)], "faults": FAULTS}
         with self.lock:
