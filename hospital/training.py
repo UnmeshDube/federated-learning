@@ -10,6 +10,7 @@ from opacus.accountants import RDPAccountant
 from opacus.grad_sample import GradSampleModule
 from opacus.optimizers import DPOptimizer
 
+from hospital.checkpoint import attach, checkpoint, enroll, verify
 from ml.catalog import build, losses, vector
 
 DELTA = 1e-6
@@ -20,6 +21,7 @@ def initialize(path):
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("CREATE TABLE ledger (history TEXT NOT NULL)")
         db.execute("INSERT INTO ledger VALUES ('[]')")
+    enroll(path)
 
 
 def _account(raw):
@@ -42,7 +44,10 @@ def _epsilon(raw):
 
 def snapshot(path):
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
+        attach(db, path)
+        db.execute("BEGIN")
         [(raw,)] = db.execute("SELECT history FROM ledger").fetchall()
+        verify(db, raw)
         return {"epsilon": _epsilon(raw), "mechanisms": json.loads(raw)}
 
 
@@ -50,8 +55,10 @@ def reserve(path, steps, noise, limit=LIMIT):
     if not 1 <= noise <= 5 or steps < 1:
         raise ValueError("invalid privacy plan")
     with closing(sqlite3.connect(f"file:{path}?mode=rw", uri=True)) as db, db:
+        attach(db, path)
         db.execute("BEGIN IMMEDIATE")
         [(history,)] = db.execute("SELECT history FROM ledger").fetchall()
+        verify(db, history)
         account = _account(history)
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='items'").fetchone():
             prior = db.execute("SELECT v FROM items WHERE k='epsilon'").fetchone()
@@ -62,7 +69,9 @@ def reserve(path, steps, noise, limit=LIMIT):
         cost = account.get_epsilon(delta=DELTA)
         if not 0 < cost <= min(limit, LIMIT):
             raise ValueError("budget exhausted")
-        db.execute("UPDATE ledger SET history=?", (json.dumps(account.history),))
+        raw = json.dumps(account.history)
+        db.execute("UPDATE ledger SET history=?", (raw,))
+        checkpoint(db, raw)
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='items'").fetchone():
             db.execute("INSERT OR REPLACE INTO items VALUES ('epsilon',?)", (json.dumps(cost),))
     return cost
