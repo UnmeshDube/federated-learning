@@ -1,0 +1,12 @@
+[project]
+name = "federated-healthcare"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["torch==2.13.0", "opacus==1.6.0", "fastapi==0.141.1", "uvicorn==0.52.1", "httpx==0.28.1", "cryptography>=46"]
+
+[tool.setuptools.packages.find]
+include = ["hospital*", "analytics*", "ml*", "backend*", "federation*"]
+
+[[tool.mypy.overrides]]
+module = "opacus.*"
+ignore_missing_imports = true

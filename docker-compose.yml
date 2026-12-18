@@ -1,0 +1,10 @@
+services:
+  demo:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:9210-9215:9210-9215"
+    volumes:
+      - study-data:/app/.local
+volumes:
+  study-data:
