@@ -47,6 +47,7 @@ function App(){
  const picker=<label>Prediction model<select value={model} onChange={e=>{M(e.target.value);R('');S('')}}>
  {info.models.map((m:string)=><option key={m}>{m}</option>)}</select></label>
  const nav=hospital?['Overview','Training','Studies','Prediction','Privacy']:['Overview','Studies','Research','Security']
+ nav.push('Health')
  if(admin||hospital)nav.push('Audit')
  const links=(data?.names??info.names).map((n:string,i:number)=><a key={i} href={'http://127.0.0.1:'+(9210+i)} target="_blank" rel="noreferrer">
  {n}<ArrowUpRight size={15}/></a>)
@@ -65,6 +66,15 @@ function App(){
  <button onClick={()=>act('logout')}><LogOut size={16}/> Sign out</button></header>
  <small>Workspace / {tab}</small><h1>{tab==='Overview'?(hospital?'Hospital overview':'Federation overview'):tab}</h1>
  {error&&<p role="alert">{error}</p>}{busy&&<p>Processing request...</p>}
+ {tab==='Health'&&data.resources&&<article><h2>Service health</h2>
+ <p>Measurements for this service process, including requests outside training.</p>
+ {metrics({'Resident MiB':data.resources.rss_mib,'CPU seconds':data.resources.cpu_seconds,
+ 'Uptime seconds':data.resources.uptime_seconds})}
+ {!hospital&&runs.map(r=><div className="event" key={r.id}>
+ <b>{r.plan.model} / {r.id}</b>
+ {r.events.map((v:Data)=><p key={v.attempt}>Round {v.attempt} / {v.decision} / {v.seconds.toFixed(2)} s
+ {v.upload!==undefined&&' / '+v.upload+' B up / '+v.download+' B down / '+v.cpu_seconds.toFixed(2)+' CPU s / '+v.rss_mib+' MiB'}</p>)}</div>)}
+ </article>}
  {tab==='Audit'&&(admin||hospital)&&<article><h2>Recent service activity</h2>
  <button onClick={()=>act('audit')}>Refresh log</button>
  <a download="audit.json" href={'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(audit,null,2))}>Download audit</a>

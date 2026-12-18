@@ -8,9 +8,9 @@ export function Report({run}:{run:Row}) {
  const low=Math.min(...values), high=Math.max(...values)
  const points=values.map((v,i)=>[12+i*536/Math.max(values.length-1,1),
     100-80*(v-low)/(high-low||1)])
- const csv=[['attempt','version','decision',metric,'seconds','sites','max_cumulative_epsilon'],
+ const csv=[['attempt','version','decision',metric,'seconds','sites','cpu_seconds','rss_mib','upload_bytes','download_bytes','max_cumulative_epsilon'],
    ...events.map(e=>[e.attempt,e.version,e.decision,e.validation,e.seconds,
-    Object.keys(e.shares).length,run.plan.noise?Math.max(0,...Object.values<number>(e.epsilon)):''])]
+    Object.keys(e.shares).length,e.cpu_seconds,e.rss_mib,e.upload,e.download,run.plan.noise?Math.max(0,...Object.values<number>(e.epsilon)):''])]
  const card=['Meridian synthetic model card',run.plan.model,'Global version '+run.version,
    'FedAvg with registered training counts and site norm cap 1.',
    'Independent validation on 1000 synthetic cases. '+metric+'.',
