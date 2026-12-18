@@ -22,3 +22,19 @@ Browser traffic is HTTP on loopback. The internal RPC requires paired
 certificates with separate trust roots and 30-day validity. A local developer
 can access all key files. Use a trusted machine. Deployment needs isolated
 secrets, browser HTTPS, hardening, tamper resistance and independent review.
+
+## Checkpoint recovery
+
+Each new service.db has a service.checkpoint.db alongside it. Both must use
+SQLite DELETE journals on local storage. An attached transaction writes both
+the accountant history and its SHA-256 digest. Missing or inconsistent
+checkpoints block training. Protect both files and back them up together
+while services are stopped. A privileged operator replacing both copies can
+defeat this check. This is not a hardware or remote trust anchor.
+
+For an installation predating checkpoints, stop services, reconcile each
+site's history against independent reservation records, and back up the
+database. Only then use hospital.checkpoint.enroll(path) for each confirmed
+legacy store. Never enroll a missing checkpoint to bypass a mismatch.
+Downgrading writers would leave stale checkpoints. Stop training before
+rollback and recover the latest verified pair without refunding spending.
