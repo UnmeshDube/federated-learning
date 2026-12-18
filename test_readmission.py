@@ -1,7 +1,13 @@
 import unittest
 
-from cohorts import validation_cases
-from readmission import ZERO, Hospital, passes, scores, tensors
+try:
+    from hospital.datasets.cohorts import validation_cases
+except ModuleNotFoundError:
+    from cohorts import validation_cases
+try:
+    from ml.tasks.readmission import ZERO, Hospital, passes, scores, tensors
+except ModuleNotFoundError:
+    from readmission import ZERO, Hospital, passes, scores, tensors
 
 
 class TrainingTests(unittest.TestCase):

@@ -4,8 +4,14 @@ from math import isfinite
 import torch
 from torch.nn.functional import binary_cross_entropy_with_logits
 
-from cohorts import split
-from fedavg import Update, Vector
+try:
+    from hospital.datasets.cohorts import split
+except ModuleNotFoundError:
+    from cohorts import split
+try:
+    from federation.aggregation.fedavg import Update, Vector
+except ModuleNotFoundError:
+    from fedavg import Update, Vector
 
 ZERO = (0.,) * 5
 

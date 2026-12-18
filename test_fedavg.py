@@ -1,6 +1,9 @@
 import unittest
 
-from fedavg import Update, decide
+try:
+    from federation.aggregation.fedavg import Update, decide
+except ModuleNotFoundError:
+    from fedavg import Update, decide
 
 
 class RoundTests(unittest.TestCase):

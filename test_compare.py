@@ -1,7 +1,10 @@
 import unittest
 from unittest.mock import patch
 
-from compare import compare
+try:
+    from analytics.comparison import compare
+except ModuleNotFoundError:
+    from compare import compare
 
 
 class ComparisonTests(unittest.TestCase):
@@ -12,7 +15,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(report["missing"], 0)
         self.assertEqual(report["decisions"], ["accepted"] * 2)
 
-    @patch("compare.passes", return_value=False)
+    @patch(compare.__module__ + ".passes", return_value=False)
     def test_rejection_keeps_initial_model(self, _check):
         report = compare(42, rounds=2)
         self.assertEqual(report["decisions"], ["validation_failed"] * 2)

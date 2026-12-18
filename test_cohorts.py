@@ -1,6 +1,15 @@
 import unittest
 
-from cohorts import SIZES, Episode, episodes, split, validation_cases
+try:
+    from hospital.datasets.cohorts import (
+        SIZES,
+        Episode,
+        episodes,
+        split,
+        validation_cases,
+    )
+except ModuleNotFoundError:
+    from cohorts import SIZES, Episode, episodes, split, validation_cases
 
 
 class CohortTests(unittest.TestCase):

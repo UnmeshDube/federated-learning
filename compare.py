@@ -8,9 +8,18 @@ from uuid import uuid4
 
 import torch
 
-from cohorts import SIZES, validation_cases
-from fedavg import decide
-from readmission import ZERO, Hospital, passes, tensors
+try:
+    from hospital.datasets.cohorts import SIZES, validation_cases
+except ModuleNotFoundError:
+    from cohorts import SIZES, validation_cases
+try:
+    from federation.aggregation.fedavg import decide
+except ModuleNotFoundError:
+    from fedavg import decide
+try:
+    from ml.tasks.readmission import ZERO, Hospital, passes, tensors
+except ModuleNotFoundError:
+    from readmission import ZERO, Hospital, passes, tensors
 
 
 def compare(seed, sizes=SIZES, fraction=.8, rounds=20, steps=10, rate=.1, probability=.05):
