@@ -49,6 +49,10 @@ class Store:
             return [json.loads(v) for v, in db.execute(
                 "SELECT v FROM items WHERE k LIKE ? ORDER BY rowid DESC", (prefix + "%",))]
 
+    def audit(self, event, role):
+        self.put("audit:" + secrets.token_hex(12),
+                 {"time": int(time.time()), "event": event, "role": role})
+
     def data(self, model):
         train, test = split(42, self.site - 1, SIZES[self.site - 1])
         return dataset(train, model), dataset(test, model)
@@ -85,9 +89,11 @@ def service(store, extension=None):
         role = credentials.get("role", "")
         if role not in roles or not secrets.compare_digest(
                 (store.root / role).read_bytes(), credentials.get("password", "").encode()):
+            store.audit("Login rejected", "unknown")
             raise HTTPException(401, "Invalid credentials")
         token = secrets.token_urlsafe(32)
         store.put("session:" + token, [role, time.time() + 14400])
+        store.audit("Signed in", role)
         return {"token": token}
 
     @app.post("/api/{action}")
@@ -97,18 +103,25 @@ def service(store, extension=None):
         if expiry <= time.time():
             raise HTTPException(401, "Sign in again")
         if action == "logout":
+            store.audit("Signed out", role)
             store.put(key, ["", 0])
             return {}
         if role in ("viewer", "researcher") and action != "status":
+            store.audit("Write denied", role)
             raise HTTPException(403)
         if cmd.model not in MODELS:
             raise HTTPException(422)
+        if action == "audit":
+            return store.entries("audit:")[:200]
         if site and action == "train":
+            started = time.perf_counter()
             train, test = store.data(cmd.model)
             state = fit(cmd.model, vector(build(cmd.model)), train, cmd.steps)
             record = {"model": cmd.model, "state": state, "steps": cmd.steps,
+                      "seconds": time.perf_counter() - started,
                       "metrics": evaluate(cmd.model, build(cmd.model, state), train, test)}
             store.put("local:" + secrets.token_hex(8), record)
+            store.audit("Local training completed", role)
             return record["metrics"]
         if site and action == "predict":
             if len(cmd.inputs) != 4 or not all(0 <= n <= 1 for n in cmd.inputs):
@@ -134,7 +147,11 @@ def service(store, extension=None):
                 result.update(extension(action, cmd))
             return result
         if extension:
-            return extension(action, cmd)
+            response = extension(action, cmd)
+            if action in ("budget", "toggle", "accept", "decline", "create", "rollback",
+                          "start", "refresh", "pause", "stop"):
+                store.audit(action, role)
+            return response
         raise HTTPException(404)
 
     if Path("frontend/dist/index.html").exists():

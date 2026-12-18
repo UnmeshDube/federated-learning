@@ -263,6 +263,9 @@ class Network:
                                       "validation": validation(plan.model, result.state),
                                       "epsilon": spent, "seconds": time.monotonic() - started})
                 self.db.put(key, row)
+                self.db.audit(result.reason, "coordinator")
+                if result.rejected:
+                    self.db.audit("Contribution rejected", "coordinator")
                 if result.reason != "accepted":
                     break
             self.publish(row)

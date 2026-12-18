@@ -21,5 +21,8 @@ class ServiceTest(unittest.TestCase):
             client.headers.update(headers)
             self.assertIn("auc", client.post("/api/train", json={}).json())
             self.assertIn("value", client.post("/api/predict", json={"inputs": [.1]*4}).json())
+            entries = client.post("/api/audit", json={}).json()
+            self.assertEqual(entries[0]["event"], "Local training completed")
+            self.assertEqual(set(entries[0]), {"time", "role", "event"})
             client.post("/api/logout", json={})
             self.assertEqual(client.post("/api/status", json={}).status_code, 401)
