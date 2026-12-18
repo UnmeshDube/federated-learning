@@ -8,6 +8,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 
 from backend.contracts import allowed_request, filter_reply
+from backend.monitor import resources
 from backend.registry import register, roster
 from backend.service import Command
 from backend.transport import send
@@ -119,6 +120,8 @@ class Network:
             reply, down, up = send(self.db.root.parent, site, payload)
             if row is not None:
                 row["bytes"] += up + down
+                row["upload"] = row.get("upload", 0) + up
+                row["download"] = row.get("download", 0) + down
             return filter_reply(payload["action"], reply, len(payload.get("state", [])))
         except httpx.TimeoutException:
             return {"error": "Timeout"}
@@ -230,6 +233,10 @@ class Network:
                     self.db.put(key, row)
                     return
                 started = time.monotonic()
+                deadline = started + plan.timeout
+                cpu = resources()["cpu_seconds"]
+                previous_up = row.get("upload", 0)
+                previous_down = row.get("download", 0)
                 base = tuple(row["versions"][row["version"]])
                 attempt = len(row["events"]) + 1
                 body = {"action": "train", "id": row["id"], "attempt": attempt,
@@ -244,9 +251,15 @@ class Network:
                     if fault == "Offline" or (plan.fault == "No quorum" and plan.roster.index(i) >= len(counts)//2):
                         notes[site] = fault or "Offline"
                         continue
+                    if time.monotonic() >= deadline:
+                        notes[site] = "Round deadline"
+                        continue
                     row["active_site"] = site
                     self.db.put(key, row)
                     reply = self.contact(i, body, row)
+                    if time.monotonic() >= deadline:
+                        notes[site] = "Late reply"
+                        continue
                     if set(reply) != {"token", "delta", "epsilon"}:
                         notes[site] = reply.get("error", "Invalid")
                         continue
@@ -272,6 +285,10 @@ class Network:
                                       "version": row["version"], "shares": result.shares,
                                       "errors": notes, "rejected": result.rejected,
                                       "validation": validation(plan.model, result.state),
+                                      "upload": row.get("upload", 0) - previous_up,
+                                      "download": row.get("download", 0) - previous_down,
+                                      "cpu_seconds": resources()["cpu_seconds"] - cpu,
+                                      "rss_mib": resources()["rss_mib"],
                                       "epsilon": spent, "seconds": time.monotonic() - started})
                 self.db.put(key, row)
                 self.db.audit(result.reason, "coordinator")

@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from backend.monitor import resources
 from backend.registry import roster
 from hospital.datasets.cohorts import split
 from hospital.training import fit, initialize
@@ -74,6 +75,7 @@ class Command(BaseModel):
     imbalance: float = Field(0, ge=-1, le=1)
     clip: float = Field(1., ge=.5, le=1.)
     rate: float = Field(.1, ge=.001, le=.3)
+    timeout: float = Field(15., ge=1, le=60)
     pretrain: bool = False
     name: str = Field('', max_length=60)
     patients: int = Field(1000, ge=500, le=2000)
@@ -147,7 +149,7 @@ def service(store, extension=None):
             return {"value": 60 * min(1., max(0., p)) if cmd.model.startswith("Stay")
                     else torch.tensor(p).sigmoid().item()}
         if action == "status":
-            result = {"role": role, "runs": store.entries("run:")}
+            result = {"resources": resources(), "role": role, "runs": store.entries("run:")}
             if site:
                 train, test = store.data(cmd.model, cmd)
                 result.update(train=len(train[1]), test=len(test[1]),
