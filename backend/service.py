@@ -157,7 +157,7 @@ def service(store, extension=None):
             return result
         if extension:
             response = extension(action, cmd)
-            if action in ("budget", "toggle", "accept", "decline", "create", "rollback",
+            if action in ("register", "budget", "toggle", "accept", "decline", "create", "rollback",
                           "start", "refresh", "pause", "stop"):
                 store.audit(action, role)
             return response
