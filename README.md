@@ -1,39 +1,38 @@
-# Federated healthcare research prototype
+# Meridian | Federated healthcare research
 
-Run from this directory with Python 3.10+ and the standard library.
-Tested on Python 3.14. All inputs are fixed synthetic changes.
+Train across five synthetic hospitals on a single CPU machine.
+The browser demo compares local and shared models, exercises quorum and
+shows the cumulative accounting cost of private model updates.
+
+## Run on Windows
+
+Use Python 3.14 and Node 24. From the repository root in PowerShell run
 
 ```powershell
-python -m unittest -v
-python -c "from fedavg import Update, decide; rows = [Update(s,'r1',(x,)) for s,x in zip('ABD',(.1,.05,-.02))]; print(decide((.4,), 'r1', dict(A=400,B=600,C=800,D=1000,E=1200), rows, lambda old,new: True))"
+.\scripts\setup.ps1
+.\scripts\start.ps1
 ```
 
-A, B and D represent 2,000 eligible training patients. Their shares
-are 20%, 30% and 50%. The weighted change is +0.025, taking the
-illustrative parameter from 0.400 to 0.425. The example always approves
-validation to isolate arithmetic. It measures no predictive improvement.
+Open [the federation office](http://127.0.0.1:9210). On this machine
+setup is complete. Use a second terminal to read your local key.
 
-## Scope and design decisions
+```powershell
+Get-Content .local/0/admin
+```
 
-- [Project rules](AGENTS.md) require synthetic data and separate privacy
-  and utility evidence. This function sees each site's full change.
-  The site norm cap of 1.0 provides no patient privacy guarantee.
-- [Architecture](Federated-Healthcare-Architecture.md) separates the
-  hospital from the round owner. The next milestone is five synthetic
-  cohorts with stable 80/20 patient splits and matched local and
-  federated readmission models. Compare per-site ROC-AUC and calibration.
-- [Technical design](Federated-Healthcare-Technical-Design.md) supplies
-  the majority rule, whole-vector cap and registered weights. First valid
-  reply wins. Conflicts are rejected. The caller must supply trusted
-  identities, unique assignment IDs and validated layouts. Before use
-  across processes, enforce authenticated manifests, deadlines, payload
-  limits and durable decisions. Replace the example callback with a
-  comparison on 1,000 independent cases using the task's tolerance.
-- [FLARE evaluation](NVIDIA-FLARE-Research.md) proposes testing a runtime
-  against this arithmetic. Vary reported steps and verify the same 0.425,
-  then test restart recovery and provisioned mutual TLS before adoption.
-  This module schedules no rounds and has no FLARE dependency.
+See [setup](docs/SETUP.md) for hospital keys, ports and shutdown.
+Follow the [judge walkthrough](docs/DEMO_GUIDE.md). Only synthetic data
+is supported. Do not expose these local services to other machines.
 
-Private training requires patient-level accounting and durable budget
-reservations across tasks. Training, leakage tests, transport, storage
-and the dashboard remain future work. No clinical use.
+## Engineering guide
+
+- [Architecture](docs/ARCHITECTURE.md) and [API](docs/API_DOCUMENTATION.md)
+- [Training](docs/FEDERATED_LEARNING.md) and [privacy boundaries](docs/PRIVACY_AND_SECURITY.md)
+- [Measured results](docs/EXPERIMENT_RESULTS.md) and [limitations](PROJECT_STATUS.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md) and [baseline audit](docs/EXISTING_CODE_AUDIT.md)
+
+The reproducible non-private baseline remains available with
+`python -m analytics.comparison` inside the application environment.
+Use `python -m pytest tests` for the regression suite.
+The browser test `python scripts/demo_test.py` requires Edge, live services
+and five connected sites. It adds studies and consumes privacy budget.
