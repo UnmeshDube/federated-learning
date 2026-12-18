@@ -1,3 +1,4 @@
+import {Report,Research} from './reports'
 import {useEffect,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Activity, ArrowUpRight, ShieldCheck, Moon, LogOut, Building2, Network} from 'lucide-react'
@@ -75,24 +76,25 @@ function App(){
  {(model.startsWith('Stay')?['Age','Admissions','Conditions','Emergency']:['Age','Admissions','Stay','Conditions']).map(s=>
  <label key={s}>{s}<input name={s} type="number" min="0" max="1" step="0.01" defaultValue="0.25" required/></label>)}
  <button>Predict</button><h2>{result}</h2></form></article>}
+ {tab==='Research'&&<Research runs={runs}/>}
  {admin&&['Overview','Security','Research'].includes(tab)&&<article><h2>New federation study</h2>
- <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act('create',{steps:Number(f.get('steps')),rounds:Number(f.get('rounds')),noise:Number(f.get('noise')),fault:f.get('fault')||'',target:Number(f.get('target')||1)})}}>
+ <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act('create',{steps:Number(f.get('steps')),rounds:Number(f.get('rounds')),pretrain:f.get('noise')==='pre',noise:f.get('noise')==='pre'?1.5:Number(f.get('noise')),fault:f.get('fault')||'',target:Number(f.get('target')||1)})}}>
  <div className="grid">{picker}<label>Rounds<input name="rounds" type="number" min="1" max="20" defaultValue="3"/></label>
  <label>Local steps<input name="steps" type="number" min="1" max="200" defaultValue="10"/></label>
- <label>Training<select name="noise"><option value="0">Ordinary FedAvg</option><option value="1.5">Private / noise 1.5</option><option value="2">Private / noise 2</option></select></label>
+ <label>Training<select name="noise"><option value="0">Ordinary FedAvg</option><option value="1.5">Private / noise 1.5</option><option value="2">Private / noise 2</option><option value="pre">Pretrained DP / noise 1.5</option></select></label>
  {tab==='Security'&&<><label>Simulation<select name="fault">{data.faults.map((s:string)=><option key={s}>{s}</option>)}</select></label>
  <label>Site number<input name="target" type="number" min="1" max="5" defaultValue="1"/></label></>}</div>
  <button disabled={busy}>Invite five hospitals</button></form></article>}
  {['Studies','Research','Security'].includes(tab)&&!runs.length&&<article>No studies yet. Create an invitation from the federation office.</article>}
  {['Studies','Research','Security'].includes(tab)&&runs.map(r=><article key={r.id}>
- <small>{r.id} / {r.status}</small><h2>{r.plan.model} {r.plan.fault}</h2>
+ <small>{r.id} / {r.status}</small><h2>{r.plan.model} {r.plan.pretrain?' / pretrained ':''} {r.plan.fault}</h2>
  <p>{r.plan.rounds} rounds &middot; {r.plan.steps} steps &middot; {r.plan.noise?'DP noise '+r.plan.noise:'Non-private'} &middot; quorum 3 of 5</p>
  {hospital?<><p>Participating sends model changes and training privacy expenditure to the coordinator.</p>
  <button onClick={()=>act('accept',{run:r.id})}>Accept</button> <button onClick={()=>act('decline',{run:r.id})}>Decline</button>
- {r.metrics&&<><h3>Global v{r.version}</h3>{metrics(r.metrics)}<h3>Latest local</h3>{metrics(history.find(h=>h.model===r.plan.model)?.metrics)}</>}</>:
+ {r.metrics&&<><h3>Global v{r.version}</h3>{metrics(r.metrics)}<h3>Local baseline / {r.baseline_steps??0} steps</h3>{r.local_metrics?metrics(r.local_metrics):<p>No paired baseline available</p>}</>}</>:
  <>{admin&&<button disabled={busy||r.status==='Running'} onClick={()=>act('start',{run:r.id})}>Start rounds</button>}
  <a download={'study-'+r.id+'.json'} href={'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(r,null,2))}>Download JSON</a>
- <p>Version {r.version} / {r.bytes} payload bytes</p>
+ <Report run={r}/><p>Version {r.version} / {r.bytes} payload bytes</p>
  {r.events.map((v:Data)=><div className="event" key={v.attempt}><b>Round {v.attempt} / {v.decision}</b>
  <p>Validation {v.validation.toFixed(4)} &middot; {v.seconds.toFixed(2)} s</p>
  <div className="bar">{Object.entries(v.shares).map(([k,n])=><span key={k} style={{width:Number(n)*100+'%'}}>{k} / {Math.round(Number(n)*100)}%</span>)}</div>
