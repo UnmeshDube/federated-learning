@@ -24,7 +24,14 @@ def issue(name, authority=None):
             .not_valid_before(now - datetime.timedelta(minutes=5))
             .not_valid_after(now + datetime.timedelta(days=30))
             .add_extension(x509.BasicConstraints(ca=authority is None, path_length=None), True))
+    cert = cert.add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False)
+    cert = cert.add_extension(x509.KeyUsage(
+        digital_signature=True, content_commitment=False, key_encipherment=False,
+        data_encipherment=False, key_agreement=False, key_cert_sign=authority is None,
+        crl_sign=authority is None, encipher_only=False, decipher_only=False), True)
     if authority:
+        cert = cert.add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(
+            authority[1].public_key()), False)
         san = x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))])
         cert = cert.add_extension(san, False)
     return cert.sign(authority[1] if authority else key, hashes.SHA256()), key
