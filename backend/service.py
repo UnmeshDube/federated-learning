@@ -11,12 +11,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from hospital.datasets.cohorts import SIZES, split
+from backend.registry import roster
+from hospital.datasets.cohorts import split
 from hospital.training import fit, initialize
 from ml.catalog import MODELS, build, dataset, evaluate, vector
-
-NAMES = ["Federation office", "City General Hospital", "Sunrise Medical Center",
-         "Green Valley Hospital", "Metropolitan Healthcare", "National Medical Institute"]
 
 
 class Store:
@@ -54,7 +52,7 @@ class Store:
                  {"time": int(time.time()), "event": event, "role": role})
 
     def data(self, model, plan=None):
-        train, test = split(plan.seed if plan else 42, self.site - 1, SIZES[self.site - 1],
+        train, test = split(plan.seed if plan else 42, self.site - 1, roster(self.root.parent)[1][self.site - 1],
                             iid=plan.iid if plan else False,
                             imbalance=plan.imbalance if plan else 0.)
         return dataset(train, model), dataset(test, model)
@@ -77,7 +75,9 @@ class Command(BaseModel):
     clip: float = Field(1., ge=.5, le=1.)
     rate: float = Field(.1, ge=.001, le=.3)
     pretrain: bool = False
-    target: int = Field(1, ge=1, le=5)
+    name: str = Field('', max_length=60)
+    patients: int = Field(1000, ge=500, le=2000)
+    target: int = Field(1, ge=1, le=10)
     version: int = Field(0, ge=0, le=20)
 
 
@@ -89,7 +89,9 @@ def service(store, extension=None):
 
     @app.get("/api/info")
     def info():
-        return {"site": site, "name": NAMES[site], "names": NAMES, "models": MODELS}
+        names, counts = roster(store.root.parent)
+        return {"site": site, "name": names[site], "names": names,
+                "counts": counts, "models": MODELS}
 
     @app.post("/api/login")
     def login(credentials: dict[str, str]):

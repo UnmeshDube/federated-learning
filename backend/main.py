@@ -8,6 +8,7 @@ from pathlib import Path
 def main():
     root = Path(".local")
     if len(sys.argv) == 1:
+        from backend.registry import roster
         from backend.transport import provision
 
         if not (root / "tls").exists():
@@ -17,7 +18,13 @@ def main():
             for site in range(6):
                 children.append(subprocess.Popen(
                     [sys.executable, "-m", "backend.main", str(site)]))
-            while all(child.poll() is None for child in children):
+            while children[0].poll() is None:
+                while len(children) < len(roster(root)[0]):
+                    slot = len(children)
+                    if not (root / 'tls' / str(slot)).exists():
+                        provision(root, [slot])
+                    children.append(subprocess.Popen(
+                        [sys.executable, '-m', 'backend.main', str(slot)]))
                 try:
                     children[0].wait(timeout=2)
                 except subprocess.TimeoutExpired:
