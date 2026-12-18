@@ -1,4 +1,5 @@
 """CPU demo launcher. One process per site. Use Ctrl+C to stop the group."""
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -39,7 +40,8 @@ def main():
     network = Network(db)
     if site:
         serve(network.internal, root / "tls" / str(site), 9310 + site)
-    uvicorn.run(service(db, network), host="127.0.0.1", port=9210 + site, access_log=False)
+    host = "0.0.0.0" if os.getenv("DEMO_CONTAINER") == "1" else "127.0.0.1"
+    uvicorn.run(service(db, network), host=host, port=9210 + site, access_log=False)
 
 
 if __name__ == "__main__":
