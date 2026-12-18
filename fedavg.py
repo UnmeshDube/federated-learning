@@ -33,7 +33,7 @@ def decide(base, assignment, counts, updates, passes_validation, cap=1.0):
             or any(type(n) is not int or n <= 0 for n in roster.values())):
         raise ValueError("invalid round configuration")
 
-    accepted = {}
+    accepted: dict[str, Vector] = {}
     rejected = []
     for reply in updates:
         site = reply.site

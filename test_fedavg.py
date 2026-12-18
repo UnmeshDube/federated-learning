@@ -5,7 +5,7 @@ from fedavg import Update, decide
 
 class RoundTests(unittest.TestCase):
     def setUp(self):
-        self.counts = dict(A=400, B=600, C=800, D=1000, E=1200)
+        self.counts = {"A": 400, "B": 600, "C": 800, "D": 1000, "E": 1200}
         self.rows = [Update(s, "r1", (x,)) for s, x in
                      zip("ABD", (.10, .05, -.02))]
 
@@ -15,7 +15,7 @@ class RoundTests(unittest.TestCase):
     def test_registered_counts_and_retry(self):
         result = self.simulate(self.rows + self.rows)
         self.assertAlmostEqual(result.state[0], .425)
-        self.assertEqual(result.shares, dict(A=.2, B=.3, D=.5))
+        self.assertEqual(result.shares, {"A": .2, "B": .3, "D": .5})
         self.assertFalse(result.rejected)
 
     def test_rejections_preserve_base(self):
