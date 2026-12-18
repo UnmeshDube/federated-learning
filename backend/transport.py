@@ -38,8 +38,8 @@ def issue(name, authority=None):
     return cert.sign(authority[1] if authority else key, hashes.SHA256()), key
 
 
-def provision(root):
-    for i in range(1, 6):
+def provision(root, sites=range(1, 6)):
+    for i in sites:
         directory = root / "tls" / str(i)
         directory.mkdir(exist_ok=True, parents=True)
         for name in ("hospital", "office"):

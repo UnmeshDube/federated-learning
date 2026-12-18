@@ -3,7 +3,7 @@ services:
     build: .
     init: true
     ports:
-      - "127.0.0.1:9210-9215:9210-9215"
+      - "127.0.0.1:9210-9220:9210-9220"
     volumes:
       - study-data:/app/.local
 volumes:

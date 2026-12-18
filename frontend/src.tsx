@@ -48,10 +48,10 @@ function App(){
  {info.models.map((m:string)=><option key={m}>{m}</option>)}</select></label>
  const nav=hospital?['Overview','Training','Studies','Prediction','Privacy']:['Overview','Studies','Research','Security']
  if(admin||hospital)nav.push('Audit')
- const links=info.names.map((n:string,i:number)=><a key={i} href={'http://127.0.0.1:'+(9210+i)} target="_blank" rel="noreferrer">
+ const links=(data?.names??info.names).map((n:string,i:number)=><a key={i} href={'http://127.0.0.1:'+(9210+i)} target="_blank" rel="noreferrer">
  {n}<ArrowUpRight size={15}/></a>)
  if(!data)return <section className="landing"><article>{brand}<small>Federated healthcare research</small>
- <h1>Shared learning.<br/>Local records.</h1><p>Train across five hospitals and measure how collaboration changes outcomes for each site.</p>
+ <h1>Shared learning.<br/>Local records.</h1><p>Train across connected hospitals and measure how collaboration changes outcomes for each site.</p>
  <div className="links">{links}</div></article>
  <form onSubmit={e=>{e.preventDefault();act('login',Object.fromEntries(new FormData(e.currentTarget)))}}>
  <Building2/><h2>{info.name}</h2><label>Account<select name="role">{(hospital?['hospital']:['admin','researcher','viewer']).map(r=><option key={r}>{r}</option>)}</select></label>
@@ -72,12 +72,12 @@ function App(){
  <small>{new Date(item.time*1000).toLocaleString()}</small>{item.role}<b>{item.event}</b></div>)}
  </article>}
  {tab==='Overview'&&<>{metrics(hospital?{'Training patients':data.train,'Test patients':data.test,'Local models':history.length,'Connection':data.online?'Online':'Offline'}:
- {'Online hospitals':data.nodes.filter(Boolean).length+' / 5','Studies':runs.length,'Latest version':last?.version??'-','Latest payload bytes':last?.bytes??0})}
+ {'Online hospitals':data.nodes.filter(Boolean).length+' / '+data.nodes.length,'Studies':runs.length,'Latest version':last?.version??'-','Latest payload bytes':last?.bytes??0})}
  {hospital?<article><h2>Local dataset</h2>{picker}<p>Scaled means for the training split. One synthetic episode per patient.</p>
  {metrics(Object.fromEntries((model.startsWith('Stay')?['Age','Admissions','Conditions','Emergency']:['Age','Admissions','Stay','Conditions']).map((k,i)=>[k,data.means[i]])))}
  <button onClick={()=>act('toggle')}>{data.online?'Disconnect':'Reconnect'}</button> <button onClick={()=>T('Training')}>Local training</button></article>:
  <article><h2><Network/> Hospital network</h2><p>Open a hospital in a separate tab to review invitations and local outcomes.</p>
- {data.nodes.map((on:boolean,i:number)=><div className="node" key={i}><Building2/>{links[i+1]}<b>{on?'Online':'Offline'}</b></div>)}</article>}</>}
+ {data.nodes.map((on:boolean,i:number)=><div className="node" key={i}><Building2/>{links[i+1]}<span>{data.counts?.[i]} patients</span><b>{on?'Online':'Offline'}</b></div>)}</article>}</>}
  {hospital&&tab==='Privacy'&&<article>{metrics({'Cumulative epsilon':data.epsilon,'Limit':data.budget??8,'Delta':'0.000001','Max clip norm':1})}
  <form onSubmit={e=>{e.preventDefault();act('budget',{budget:Number(new FormData(e.currentTarget).get('limit'))})}}>
  <label>Site ceiling for future private updates (0 to 8)
@@ -98,6 +98,15 @@ function App(){
  {(model.startsWith('Stay')?['Age','Admissions','Conditions','Emergency']:['Age','Admissions','Stay','Conditions']).map(s=>
  <label key={s}>{s}<input name={s} type="number" min="0" max="1" step="0.01" defaultValue="0.25" required/></label>)}
  <button>Predict</button><h2>{result}</h2></form></article>}
+ {admin&&tab==='Overview'&&data.nodes.length<10&&<article><details>
+ <summary>Register another simulated hospital</summary>
+ <p>Creates a permanent site slot, credentials and a new local process. Use fictional names.
+ The key will be in .local/{data.nodes.length+1}/hospital. Allow time for startup.</p>
+ <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget)
+ act('register',{name:f.get('name'),patients:Number(f.get('patients'))})}}>
+ <label>Hospital name<input name="name" required minLength={2} maxLength={60}/></label>
+ <label>Patients<input type="number" name="patients" defaultValue="1000" min="500" max="2000" step="125" required/></label>
+ <button disabled={busy}>Register hospital</button></form></details></article>}
  {tab==='Research'&&<><Pairs runs={runs}/><Research runs={runs}/></>}
  {admin&&['Overview','Security','Research'].includes(tab)&&<article><h2>New federation study</h2>
  <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act('create',{...options(f),roster,steps:Number(f.get('steps')),rounds:Number(f.get('rounds')),pretrain:f.get('noise')==='pre',noise:f.get('noise')==='pre'?1.5:Number(f.get('noise')),fault:f.get('fault')||'',target:Number(f.get('target')||1)})}}>
@@ -105,10 +114,10 @@ function App(){
  <label>Local steps<input name="steps" type="number" min="1" max="200" defaultValue="10"/></label>
  <label>Training<select name="noise"><option value="0">Ordinary FedAvg</option><option value="1.5">Private / noise 1.5</option><option value="2">Private / noise 2</option><option value="pre">Pretrained DP / noise 1.5</option></select></label>
  {tab==='Security'&&<><label>Simulation<select name="fault">{data.faults.map((s:string)=><option key={s}>{s}</option>)}</select></label>
- <label>Site number<input name="target" type="number" min="1" max="5" defaultValue="1"/></label></>}</div>
+ <label>Site number<input name="target" type="number" min="1" max={data.nodes.length} defaultValue="1"/></label></>}</div>
  <StudyOptions/>
  <details><summary>Participants / {roster.length} selected</summary>
- {info.names.slice(1).map((name:string,i:number)=><label key={name} style={{display:'flex'}}>
+ {(data.names??info.names).slice(1).map((name:string,i:number)=><label key={name} style={{display:'flex'}}>
  <input style={{width:18}} type="checkbox" checked={roster.includes(i+1)} onChange={e=>L(e.target.checked?[...roster,i+1]:roster.filter(n=>n!==i+1))}/>{name}</label>)}</details>
  <br/><button disabled={busy||roster.length<2}>{roster.length===5?'Invite five hospitals':'Invite selected hospitals'}</button></form></article>}
  {['Studies','Research','Security'].includes(tab)&&!runs.length&&<article>No studies yet. Create an invitation from the federation office.</article>}

@@ -21,6 +21,13 @@ window, then paste the value into City General's login. Avoid screen sharing key
 Sign out after use. Stop with `.\scripts\stop.ps1` between experiments.
 Restart with `.\scripts\start.ps1`. Keep the existing databases and ledgers.
 
+Admins can register up to five additional synthetic sites in Overview.
+Each registration reserves a permanent slot, browser port 9216 through 9220
+and private RPC port 9316 through 9320. Keep .local/roster.json and the site
+stores together. A new hospital starts automatically. Select it explicitly
+under Participants in new studies. Keys are under .local/<slot>/hospital.
+Existing studies retain their original roster and weights.
+
 Docker Compose is an unverified alternative for a separate installation.
 Use `docker compose up --build`, then `docker compose exec demo cat .local/0/admin`.
 Stop with `docker compose down`. Never remove the persistent volume or

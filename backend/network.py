@@ -8,10 +8,11 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 
 from backend.contracts import allowed_request, filter_reply
+from backend.registry import register, roster
 from backend.service import Command
 from backend.transport import send
 from federation.aggregation.fedavg import Update, decide
-from hospital.datasets.cohorts import SIZES, validation_cases
+from hospital.datasets.cohorts import validation_cases
 from hospital.training import fit, reserve, snapshot
 from ml.catalog import MODELS, acceptable, build, dataset, evaluate, validation, vector
 
@@ -131,8 +132,9 @@ class Network:
             if db.site:
                 return {"online": db.get("online", True), "budget": db.get("budget", 8),
                         **snapshot(db.path)}
-            return {"nodes": [self.contact(i, {"action": "ping"}).get("online", False)
-                              for i in range(1, 6)], "faults": FAULTS}
+            names, sizes = roster(db.root.parent)
+            return {"names": names, "counts": sizes, "nodes": [self.contact(i, {"action": "ping"}).get("online", False)
+                              for i in range(1, len(names))], "faults": FAULTS}
         with self.lock:
             row = db.get(key)
             if db.site:
@@ -147,11 +149,17 @@ class Network:
                     db.put(key, row)
                     return {}
                 raise HTTPException(403)
+            if action == "register":
+                try:
+                    return {"site": register(db.root.parent, cmd.name, cmd.patients)}
+                except ValueError as error:
+                    raise HTTPException(422, str(error)) from error
             if action == "create":
+                sizes = roster(db.root.parent)[1]
                 if cmd.model not in MODELS or (cmd.noise and cmd.noise < 1):
                     raise HTTPException(422)
-                if not cmd.roster or len(set(cmd.roster)) != len(cmd.roster) or not set(
-                        cmd.roster).issubset(range(1, 6)):
+                if len(cmd.roster) < 2 or len(set(cmd.roster)) != len(cmd.roster) or not set(
+                        cmd.roster).issubset(range(1, len(sizes)+1)):
                     raise HTTPException(422)
                 run = secrets.token_hex(8)
                 state = vector(build(cmd.model))
@@ -162,6 +170,7 @@ class Network:
                     state = fit(cmd.model, state, public, 200, seed=1007)
                 row = {"id": run, "plan": cmd.model_dump(), "versions": [state], "bytes": 0,
                        "status": "Inviting", "events": [], "version": 0}
+                row["counts"] = {str(i): sizes[i-1] * 4 // 5 for i in cmd.roster}
                 self.invite(row)
                 db.put("run:" + run, row)
                 return {}
@@ -205,7 +214,8 @@ class Network:
     def run(self, row):
         key = "run:" + row["id"]
         plan = Command(**row["plan"])
-        counts = {str(i): SIZES[i-1] * 4 // 5 for i in plan.roster}
+        sizes = roster(self.db.root.parent)[1]
+        counts = row.get("counts") or {str(i): sizes[i-1] * 4 // 5 for i in plan.roster}
         try:
             remaining = row.get("remaining", plan.rounds)
             for index in range(remaining):
@@ -231,7 +241,7 @@ class Network:
                 for site in counts:
                     i = int(site)
                     fault = plan.fault if plan.target == i else ""
-                    if fault == "Offline" or (plan.fault == "No quorum" and i > 2):
+                    if fault == "Offline" or (plan.fault == "No quorum" and plan.roster.index(i) >= len(counts)//2):
                         notes[site] = fault or "Offline"
                         continue
                     row["active_site"] = site
