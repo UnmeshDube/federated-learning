@@ -1,6 +1,7 @@
 """Local demo PKI. Distinct issuing authorities for server and client roles."""
 import datetime
 import ipaddress
+import json
 import ssl
 import threading
 
@@ -64,6 +65,12 @@ def send(root, site, payload):
     ctx = ssl.create_default_context(cafile=str(directory / "hospital.crt"))
     ctx.load_cert_chain(directory / "office.pem", directory / "office.key")
     with httpx.Client(verify=ctx, trust_env=False, timeout=15) as client:
-        response = client.post(f"https://127.0.0.1:{9310 + site}/work", json=payload)
-        response.raise_for_status()
-        return response.json(), len(response.request.content), len(response.content)
+        url = f"https://127.0.0.1:{9310 + site}/work"
+        with client.stream("POST", url, json=payload) as response:
+            response.raise_for_status()
+            data = bytearray()
+            for chunk in response.iter_raw():
+                if len(data) + len(chunk) > 8192:
+                    raise ValueError("excessive reply")
+                data.extend(chunk)
+            return json.loads(data), len(response.request.content), len(data)

@@ -5,8 +5,9 @@ import threading
 import time
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 
+from backend.contracts import allowed_request, filter_reply
 from backend.service import Command
 from backend.transport import send
 from federation.aggregation.fedavg import Update, decide
@@ -15,7 +16,7 @@ from hospital.training import fit, reserve, snapshot
 from ml.catalog import MODELS, acceptable, build, dataset, evaluate, validation, vector
 
 FAULTS = ["Offline", "Invalid shape", "Duplicate", "Stale", "Extreme", "No quorum",
-          "Corrupt labels", "Budget exhausted", "Incompatible", "Timeout"]
+          "Corrupt labels", "Budget exhausted", "Incompatible", "Timeout", "Slow", "Nonfinite"]
 
 
 def digest(work):
@@ -29,6 +30,14 @@ class Network:
         self.controls: dict[str, str] = {}
         self.internal = FastAPI(docs_url=None, openapi_url=None)
         self.internal.post("/work")(self.work)
+
+        @self.internal.middleware("http")
+        async def limit(request: Request, call_next):
+            size = request.headers.get("content-length", "")
+            if not size.isdecimal() or len(size) > 5 or int(size) > 16384:
+                return Response(status_code=413)
+            return await call_next(request)
+
         if not store.site:
             for row in store.entries("run:"):
                 if row["status"] == "Running":
@@ -38,6 +47,8 @@ class Network:
     def work(self, body: dict):
         with self.lock:
             db = self.db
+            if not allowed_request(body):
+                return {"error": "Invalid"}
             if body["action"] == "ping":
                 return {"online": db.get("online", True)}
             if not db.get("online", True):
@@ -45,6 +56,8 @@ class Network:
             key = "run:" + body["id"]
             row = db.get(key)
             plan = Command(**body["plan"])
+            if db.site not in plan.roster or plan.model not in MODELS:
+                return {"error": "Invalid"}
             if body["action"] == "invite" and not row:
                 row = {"id": body["id"], "plan": body["plan"], "status": "Invited"}
                 db.put(key, row)
@@ -73,6 +86,10 @@ class Network:
                     return row["reply"]
                 return {"error": "Stale"}
             fault = plan.fault if plan.target == db.site else ""
+            if fault in ("Slow", "Timeout"):
+                time.sleep(1)
+                if fault == "Timeout":
+                    return {"error": "Timeout"}
             if fault == "Corrupt labels":
                 train = train[0], 1 - train[1]
             try:
@@ -81,8 +98,10 @@ class Network:
                                    0 if fault == "Budget exhausted" else db.get("budget", 8))
                 else:
                     cost = 0
-            except ValueError:
-                return {"error": "Budget exhausted"}
+            except ValueError as error:
+                if str(error) == "budget exhausted":
+                    return {"error": "Budget exhausted"}
+                return {"error": "Ledger unavailable"}
             baseline = row.get("baseline", state)
             row["baseline"] = fit(model, baseline, train, plan.steps, seed=42 + attempt*100 + db.site)
             row["baseline_steps"] = row.get("baseline_steps", 0) + plan.steps
@@ -98,7 +117,9 @@ class Network:
             reply, down, up = send(self.db.root.parent, site, payload)
             if row is not None:
                 row["bytes"] += up + down
-            return reply
+            return filter_reply(payload["action"], reply, len(payload.get("state", [])))
+        except httpx.TimeoutException:
+            return {"error": "Timeout"}
         except (httpx.HTTPError, ValueError, OSError, RuntimeError, TypeError):
             return {"error": "Unavailable"}
 
@@ -209,7 +230,7 @@ class Network:
                 for site in counts:
                     i = int(site)
                     fault = plan.fault if plan.target == i else ""
-                    if fault in ("Offline", "Timeout") or (plan.fault == "No quorum" and i > 2):
+                    if fault == "Offline" or (plan.fault == "No quorum" and i > 2):
                         notes[site] = fault or "Offline"
                         continue
                     row["active_site"] = site
@@ -221,6 +242,8 @@ class Network:
                     delta = tuple(reply["delta"])
                     if fault == "Invalid shape":
                         delta = delta[:-1]
+                    if fault == "Nonfinite":
+                        delta = (float("nan"),) * len(base)
                     if fault == "Extreme":
                         delta = (100.,) * len(base)
                     tag = "" if fault in ("Stale", "Incompatible") else reply["token"]
