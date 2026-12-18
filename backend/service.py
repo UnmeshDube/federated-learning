@@ -53,8 +53,10 @@ class Store:
         self.put("audit:" + secrets.token_hex(12),
                  {"time": int(time.time()), "event": event, "role": role})
 
-    def data(self, model):
-        train, test = split(42, self.site - 1, SIZES[self.site - 1])
+    def data(self, model, plan=None):
+        train, test = split(plan.seed if plan else 42, self.site - 1, SIZES[self.site - 1],
+                            iid=plan.iid if plan else False,
+                            imbalance=plan.imbalance if plan else 0.)
         return dataset(train, model), dataset(test, model)
 
 
@@ -69,6 +71,11 @@ class Command(BaseModel):
     fault: str = Field("", max_length=40)
     roster: list[int] = Field(default_factory=lambda: [1, 2, 3, 4, 5])
     budget: float = Field(8, ge=0, le=8)
+    seed: int = Field(42, ge=0, le=1000000)
+    iid: bool = False
+    imbalance: float = Field(0, ge=-1, le=1)
+    clip: float = Field(1., ge=.5, le=1.)
+    rate: float = Field(.1, ge=.001, le=.3)
     pretrain: bool = False
     target: int = Field(1, ge=1, le=5)
     version: int = Field(0, ge=0, le=20)
@@ -115,8 +122,8 @@ def service(store, extension=None):
             return store.entries("audit:")[:200]
         if site and action == "train":
             started = time.perf_counter()
-            train, test = store.data(cmd.model)
-            state = fit(cmd.model, vector(build(cmd.model)), train, cmd.steps)
+            train, test = store.data(cmd.model, cmd)
+            state = fit(cmd.model, vector(build(cmd.model)), train, cmd.steps, rate=cmd.rate)
             record = {"model": cmd.model, "state": state, "steps": cmd.steps,
                       "seconds": time.perf_counter() - started,
                       "metrics": evaluate(cmd.model, build(cmd.model, state), train, test)}
@@ -140,7 +147,7 @@ def service(store, extension=None):
         if action == "status":
             result = {"role": role, "runs": store.entries("run:")}
             if site:
-                train, test = store.data(cmd.model)
+                train, test = store.data(cmd.model, cmd)
                 result.update(train=len(train[1]), test=len(test[1]),
                               means=train[0].mean(0).tolist(), history=store.entries("local:"))
             if extension:

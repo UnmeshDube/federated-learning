@@ -1,3 +1,4 @@
+import {StudyOptions,options,Pairs} from './StudyOptions'
 import {Report,Research} from './reports'
 import {useEffect,useState} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -77,7 +78,7 @@ function App(){
  <button onClick={()=>act('toggle')}>{data.online?'Disconnect':'Reconnect'}</button> <button onClick={()=>T('Training')}>Local training</button></article>:
  <article><h2><Network/> Hospital network</h2><p>Open a hospital in a separate tab to review invitations and local outcomes.</p>
  {data.nodes.map((on:boolean,i:number)=><div className="node" key={i}><Building2/>{links[i+1]}<b>{on?'Online':'Offline'}</b></div>)}</article>}</>}
- {hospital&&tab==='Privacy'&&<article>{metrics({'Cumulative epsilon':data.epsilon,'Limit':data.budget??8,'Delta':'0.000001','Clip norm':1})}
+ {hospital&&tab==='Privacy'&&<article>{metrics({'Cumulative epsilon':data.epsilon,'Limit':data.budget??8,'Delta':'0.000001','Max clip norm':1})}
  <form onSubmit={e=>{e.preventDefault();act('budget',{budget:Number(new FormData(e.currentTarget).get('limit'))})}}>
  <label>Site ceiling for future private updates (0 to 8)
  <input name="limit" type="number" step="0.01" min="0" max="8" defaultValue={data.budget??8} required/></label>
@@ -97,14 +98,15 @@ function App(){
  {(model.startsWith('Stay')?['Age','Admissions','Conditions','Emergency']:['Age','Admissions','Stay','Conditions']).map(s=>
  <label key={s}>{s}<input name={s} type="number" min="0" max="1" step="0.01" defaultValue="0.25" required/></label>)}
  <button>Predict</button><h2>{result}</h2></form></article>}
- {tab==='Research'&&<Research runs={runs}/>}
+ {tab==='Research'&&<><Pairs runs={runs}/><Research runs={runs}/></>}
  {admin&&['Overview','Security','Research'].includes(tab)&&<article><h2>New federation study</h2>
- <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act('create',{roster,steps:Number(f.get('steps')),rounds:Number(f.get('rounds')),pretrain:f.get('noise')==='pre',noise:f.get('noise')==='pre'?1.5:Number(f.get('noise')),fault:f.get('fault')||'',target:Number(f.get('target')||1)})}}>
+ <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act('create',{...options(f),roster,steps:Number(f.get('steps')),rounds:Number(f.get('rounds')),pretrain:f.get('noise')==='pre',noise:f.get('noise')==='pre'?1.5:Number(f.get('noise')),fault:f.get('fault')||'',target:Number(f.get('target')||1)})}}>
  <div className="grid">{picker}<label>Rounds<input name="rounds" type="number" min="1" max="20" defaultValue="3"/></label>
  <label>Local steps<input name="steps" type="number" min="1" max="200" defaultValue="10"/></label>
  <label>Training<select name="noise"><option value="0">Ordinary FedAvg</option><option value="1.5">Private / noise 1.5</option><option value="2">Private / noise 2</option><option value="pre">Pretrained DP / noise 1.5</option></select></label>
  {tab==='Security'&&<><label>Simulation<select name="fault">{data.faults.map((s:string)=><option key={s}>{s}</option>)}</select></label>
  <label>Site number<input name="target" type="number" min="1" max="5" defaultValue="1"/></label></>}</div>
+ <StudyOptions/>
  <details><summary>Participants / {roster.length} selected</summary>
  {info.names.slice(1).map((name:string,i:number)=><label key={name} style={{display:'flex'}}>
  <input style={{width:18}} type="checkbox" checked={roster.includes(i+1)} onChange={e=>L(e.target.checked?[...roster,i+1]:roster.filter(n=>n!==i+1))}/>{name}</label>)}</details>
@@ -113,6 +115,7 @@ function App(){
  {['Studies','Research','Security'].includes(tab)&&runs.map(r=><article key={r.id}>
  <small>{r.id} / {r.status}</small><h2>{r.plan.model} {r.plan.pretrain?' / pretrained ':''} {r.plan.fault}</h2>
  <p>{r.plan.rounds} rounds &middot; {r.plan.steps} steps &middot; {r.plan.noise?'DP noise '+r.plan.noise:'Non-private'} &middot; quorum {Math.floor((r.plan.roster?.length??5)/2)+1} of {r.plan.roster?.length??5}</p>
+ <p>{r.plan.iid?'IID':'Site-specific'} / seed {r.plan.seed??42} / rate {r.plan.rate??.1} {r.plan.noise>0&&(' / clip '+(r.plan.clip??1))}</p>
  {hospital?<><p>Participating sends model changes and training privacy expenditure to the coordinator.</p>
  <button onClick={()=>act('accept',{run:r.id})}>Accept</button> <button onClick={()=>act('decline',{run:r.id})}>Decline</button>
  {r.metrics&&<><h3>Global v{r.version}</h3>{metrics(r.metrics)}<h3>Local baseline / {r.baseline_steps??0} steps</h3>{r.local_metrics?metrics(r.local_metrics):<p>No paired baseline available</p>}</>}</>:
