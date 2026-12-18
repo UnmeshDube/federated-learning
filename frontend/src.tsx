@@ -1,0 +1,103 @@
+import {useEffect,useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import {Activity, ArrowUpRight, ShieldCheck, Moon, LogOut, Building2, Network} from 'lucide-react'
+import './style.css'
+
+type Data = Record<string,any>
+function metrics(values:Data={}){
+ return <div className="stats">{Object.entries(values).map(([key,value])=>
+ <div key={key}><small>{key}</small><strong>{typeof value==='number'?+value.toFixed(4):value}</strong></div>)}</div>
+}
+function App(){
+ const [info,I]=useState<Data>(),[data,D]=useState<Data>(),[error,E]=useState('')
+ const [model,M]=useState('Readmission'),[busy,B]=useState(false),[result,R]=useState('')
+ const [tab,T]=useState('Overview'),[dark,H]=useState(false)
+ async function api(action:string,body:Data={}){
+   const res=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json',
+    Authorization:'Bearer '+sessionStorage.token},body:JSON.stringify(body)})
+   if(res.status===401){sessionStorage.removeItem('token');D(undefined)}
+   if(!res.ok)throw Error(res.status===401?'Check your credentials or sign in again.':'Request failed. Check the settings and model availability.')
+   return res.json()
+ }
+ async function refresh(){
+   if(sessionStorage.token)D(await api('status',{model}))
+ }
+ async function act(action:string,body:Data={}){
+   B(true); E('')
+   try{
+    const r=await api(action,action==='login'?body:{model,...body})
+    if(action==='login')sessionStorage.token=r.token
+    if(action==='logout'){sessionStorage.clear();D(undefined);T('Overview');R('')}
+    if(action==='predict')R(model.startsWith('Stay')?r.value.toFixed(2)+' days':(100*r.value).toFixed(1)+'% readmission risk')
+    if(action==='create')T('Studies')
+    await refresh()
+   }catch(e){E(String(e))}finally{B(false)}
+ }
+ useEffect(()=>{fetch('/api/info').then(r=>r.json()).then(I).catch(()=>E('Service unavailable'))},[])
+ useEffect(()=>{const tick=()=>refresh().catch(e=>E(String(e)));tick()
+  const timer=setInterval(tick,2500);return()=>clearInterval(timer)},[model])
+ if(!info)return <main>{error||'Connecting to Meridian...'}</main>
+ const hospital=!!info.site, admin=data?.role==='admin'
+ const brand=<h2><Activity/> Meridian</h2>
+ const picker=<label>Prediction model<select value={model} onChange={e=>{M(e.target.value);R('')}}>
+ {info.models.map((m:string)=><option key={m}>{m}</option>)}</select></label>
+ const nav=hospital?['Overview','Training','Studies','Prediction','Privacy']:['Overview','Studies','Research','Security']
+ const links=info.names.map((n:string,i:number)=><a key={i} href={'http://127.0.0.1:'+(9210+i)} target="_blank" rel="noreferrer">
+ {n}<ArrowUpRight size={15}/></a>)
+ if(!data)return <section className="landing"><article>{brand}<small>Federated healthcare research</small>
+ <h1>Shared learning.<br/>Local records.</h1><p>Train across five hospitals and measure how collaboration changes outcomes for each site.</p>
+ <div className="links">{links}</div></article>
+ <form onSubmit={e=>{e.preventDefault();act('login',Object.fromEntries(new FormData(e.currentTarget)))}}>
+ <Building2/><h2>{info.name}</h2><label>Account<select name="role">{(hospital?['hospital']:['admin','researcher','viewer']).map(r=><option key={r}>{r}</option>)}</select></label>
+ <label>Local access key<input type="password" name="password" required autoComplete="current-password"/></label>
+ <button disabled={busy}>Sign in</button><p role="alert">{error}</p><small>Synthetic data only</small></form></section>
+ const runs:Data[]=data.runs, last=runs[0],history:Data[]=data.history||[]
+ return <section className={dark?'shell dark':'shell'}><aside>{brand}<small>{data.role} workspace</small>
+ {nav.map(n=><button key={n} className={tab===n?'active':''} onClick={()=>T(n)}>{n}</button>)}
+ <footer><ShieldCheck/> Synthetic research<br/>No clinical use</footer></aside>
+ <main><header><span>{info.name}</span><button title="Toggle theme" onClick={()=>H(!dark)}><Moon size={17}/></button>
+ <button onClick={()=>act('logout')}><LogOut size={16}/> Sign out</button></header>
+ <small>Workspace / {tab}</small><h1>{tab==='Overview'?(hospital?'Hospital overview':'Federation overview'):tab}</h1>
+ {error&&<p role="alert">{error}</p>}{busy&&<p>Processing request...</p>}
+ {tab==='Overview'&&<>{metrics(hospital?{'Training patients':data.train,'Test patients':data.test,'Local models':history.length,'Connection':data.online?'Online':'Offline'}:
+ {'Online hospitals':data.nodes.filter(Boolean).length+' / 5','Studies':runs.length,'Latest version':last?.version??'-','Latest payload bytes':last?.bytes??0})}
+ {hospital?<article><h2>Local dataset</h2>{picker}<p>Scaled means for the training split. One synthetic episode per patient.</p>
+ {metrics(Object.fromEntries((model.startsWith('Stay')?['Age','Admissions','Conditions','Emergency']:['Age','Admissions','Stay','Conditions']).map((k,i)=>[k,data.means[i]])))}
+ <button onClick={()=>act('toggle')}>{data.online?'Disconnect':'Reconnect'}</button> <button onClick={()=>T('Training')}>Local training</button></article>:
+ <article><h2><Network/> Hospital network</h2><p>Open a hospital in a separate tab to review invitations and local outcomes.</p>
+ {data.nodes.map((on:boolean,i:number)=><div className="node" key={i}><Building2/>{links[i+1]}<b>{on?'Online':'Offline'}</b></div>)}</article>}</>}
+ {hospital&&tab==='Privacy'&&<article>{metrics({'Cumulative epsilon':data.epsilon,'Limit':8,'Delta':'0.000001','Clip norm':1})}
+ <p>Opacus RDP accounting covers private model updates only. The coordinator sees individual updates. Local diagnostics and ordinary training are outside this accounting.</p></article>}
+ {hospital&&tab==='Training'&&<><article>{picker}<button disabled={busy} onClick={()=>act('train',{steps:100})}>Train locally</button> 100 steps / non-private</article>
+ {history.map((r,i)=><article key={i}><h2>{r.model}</h2>{metrics(r.metrics)}</article>)}</>}
+ {hospital&&tab==='Prediction'&&<article>{picker}<form onSubmit={e=>{e.preventDefault();act('predict',{inputs:Array.from(new FormData(e.currentTarget).values()).map(Number)})}}>
+ <p>Enter normalized synthetic inputs between 0 and 1. Uses the latest local model.</p>
+ {(model.startsWith('Stay')?['Age','Admissions','Conditions','Emergency']:['Age','Admissions','Stay','Conditions']).map(s=>
+ <label key={s}>{s}<input name={s} type="number" min="0" max="1" step="0.01" defaultValue="0.25" required/></label>)}
+ <button>Predict</button><h2>{result}</h2></form></article>}
+ {admin&&['Overview','Security','Research'].includes(tab)&&<article><h2>New federation study</h2>
+ <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act('create',{steps:Number(f.get('steps')),rounds:Number(f.get('rounds')),noise:Number(f.get('noise')),fault:f.get('fault')||'',target:Number(f.get('target')||1)})}}>
+ <div className="grid">{picker}<label>Rounds<input name="rounds" type="number" min="1" max="20" defaultValue="3"/></label>
+ <label>Local steps<input name="steps" type="number" min="1" max="200" defaultValue="10"/></label>
+ <label>Training<select name="noise"><option value="0">Ordinary FedAvg</option><option value="1.5">Private / noise 1.5</option><option value="2">Private / noise 2</option></select></label>
+ {tab==='Security'&&<><label>Simulation<select name="fault">{data.faults.map((s:string)=><option key={s}>{s}</option>)}</select></label>
+ <label>Site number<input name="target" type="number" min="1" max="5" defaultValue="1"/></label></>}</div>
+ <button disabled={busy}>Invite five hospitals</button></form></article>}
+ {['Studies','Research','Security'].includes(tab)&&!runs.length&&<article>No studies yet. Create an invitation from the federation office.</article>}
+ {['Studies','Research','Security'].includes(tab)&&runs.map(r=><article key={r.id}>
+ <small>{r.id} / {r.status}</small><h2>{r.plan.model} {r.plan.fault}</h2>
+ <p>{r.plan.rounds} rounds &middot; {r.plan.steps} steps &middot; {r.plan.noise?'DP noise '+r.plan.noise:'Non-private'} &middot; quorum 3 of 5</p>
+ {hospital?<><p>Participating sends model changes and training privacy expenditure to the coordinator.</p>
+ <button onClick={()=>act('accept',{run:r.id})}>Accept</button> <button onClick={()=>act('decline',{run:r.id})}>Decline</button>
+ {r.metrics&&<><h3>Global v{r.version}</h3>{metrics(r.metrics)}<h3>Latest local</h3>{metrics(history.find(h=>h.model===r.plan.model)?.metrics)}</>}</>:
+ <>{admin&&<button disabled={busy||r.status==='Running'} onClick={()=>act('start',{run:r.id})}>Start rounds</button>}
+ <a download={'study-'+r.id+'.json'} href={'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(r,null,2))}>Download JSON</a>
+ <p>Version {r.version} / {r.bytes} payload bytes</p>
+ {r.events.map((v:Data)=><div className="event" key={v.attempt}><b>Round {v.attempt} / {v.decision}</b>
+ <p>Validation {v.validation.toFixed(4)} &middot; {v.seconds.toFixed(2)} s</p>
+ <div className="bar">{Object.entries(v.shares).map(([k,n])=><span key={k} style={{width:Number(n)*100+'%'}}>{k} / {Math.round(Number(n)*100)}%</span>)}</div>
+ <p>{v.rejected.join(', ')} {Object.entries(v.errors).map(([k,s])=>k+' '+s).join(', ')}</p>
+ {r.plan.noise>0&&metrics(v.epsilon)}{admin&&v.version!==r.version&&<button onClick={()=>act('rollback',{run:r.id,version:v.version})}>Restore v{v.version}</button>}</div>)}</>}
+ </article>)}</main></section>
+}
+createRoot(document.getElementById('root')!).render(<App/>)
