@@ -29,3 +29,42 @@ These results do not establish predictive usefulness or patient privacy.
 In another study with three invited hospitals, the first round published
 version 1 at validation loss 0.6289. After pause and two withdrawals, the
 resumed attempt failed quorum and retained the exact same version and loss.
+
+## Matched privacy trial and CPU scaling, December 19
+
+Edge ran two five-site synthetic IID studies on seed 42. Both used logistic
+readmission, zero initialization before any pretraining, learning rate 0.1,
+three rounds of ten private steps per site, Poisson probability 0.05,
+patient clip 0.5 and noise multiplier 1.5. One arm added 200 public synthetic
+steps on seed 671345. Final independent validation cross-entropy was 0.5635
+for standard DP and 0.5469 after pretraining. The paired change was -0.01660.
+Only one pair was measured. No test-score or general improvement claim follows.
+At delta 1e-6 each isolated RDP schedule costs epsilon 1.3787. Accounting
+composed both trials with earlier releases. Cumulative epsilon became 2.3322
+at sites 1 through 4 and 2.0599 at site 5. These are update-only estimates.
+
+### Scale procedure
+
+Use an isolated working directory, the same Windows CPU environment as above,
+and no other demo on the ports. Register five extra sites with 1000 patients
+each, named Benchmark Site 6 through Benchmark Site 10. From the directory
+holding this demo's .local run scripts/scale_demo.py via its absolute path.
+It creates ordinary studies only. Keep benchmark stores separate from the demo.
+Numerical thread pools were limited to one per process. A ten-site warmup on
+seed 9000 preceded seeds 9001 to 9003. Each configuration used synthetic IID
+readmission, 3 rounds of 10 steps per site, 5% sampling and a 60 s deadline.
+Sites 1/3/5, 1 through 5 and 1 through 10 average 800 training patients each.
+All 27 measured rounds were accepted. Ranges span nine rounds per row.
+
+| Sites | Mean s (min to max) | Mean upload B | Mean download B | Office CPU s | Office RSS MiB |
+|---|---|---:|---:|---:|---:|
+| 3 | 0.415 (0.264 to 0.739) | 614 | 1246 | 0.123 | 360.8 |
+| 5 | 0.733 (0.520 to 1.239) | 1020 | 2095 | 0.165 | 361.5 |
+| 10 | 1.556 (0.997 to 1.998) | 2043 | 4307 | 0.352 | 362.4 |
+
+Bytes are successful training RPC JSON bodies per round, excluding headers,
+TLS, invitations, final distribution and failed requests. Process CPU may
+include polling. RSS is sampled, not peak. Collection is sequential.
+On seed 9004 a timed-out site left four valid replies, a duplicate was counted
+once and the two-of-five trial retained version 0. The latter two scenarios
+inject faults at the coordinator. Browser CSV agreed with the Health display.
