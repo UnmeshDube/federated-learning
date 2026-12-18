@@ -32,7 +32,7 @@ function App(){
     const r=await api(action,action==='login'?body:{model,...body})
     if(action==='audit')A(r)
     if(action==='login')sessionStorage.token=r.token
-    if(action==='logout'){sessionStorage.clear();A([]);D(undefined);T('Overview');R('')}
+    if(action==='logout'||action==='rotate'){sessionStorage.clear();A([]);D(undefined);T('Overview');R('')}
     if(action==='predict')R(model.startsWith('Stay')?r.value.toFixed(2)+' days':(100*r.value).toFixed(1)+'% readmission risk')
     if(action==='create')T('Studies')
     await refresh()
@@ -68,6 +68,13 @@ function App(){
  {error&&<p role="alert">{error}</p>}{busy&&<p>Processing request...</p>}
  {tab==='Health'&&data.resources&&<article><h2>Service health</h2>
  <p>Measurements for this service process, including requests outside training.</p>
+ {(admin||hospital)&&<details><summary>Rotate my access key</summary>
+ <p>All sessions for this role will expire. Read the replacement from .local/{info.site}/{data.role} on this machine.</p>
+ <form onSubmit={e=>{e.preventDefault()
+ if(window.confirm('Replace this key and sign out all sessions for this role?'))
+ act('rotate',{current:new FormData(e.currentTarget).get('current')})}}>
+ <label>Current key<input name="current" type="password" autoComplete="current-password" required/></label>
+ <button disabled={busy}>Replace key and sign out</button></form></details>}
  {metrics({'Resident MiB':data.resources.rss_mib,'CPU seconds':data.resources.cpu_seconds,
  'Uptime seconds':data.resources.uptime_seconds})}
  {!hospital&&runs.map(r=><div className="event" key={r.id}>

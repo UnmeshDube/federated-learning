@@ -23,6 +23,19 @@ certificates with separate trust roots and 30-day validity. A local developer
 can access all key files. Use a trusted machine. Deployment needs isolated
 secrets, browser HTTPS, hardening, tamper resistance and independent review.
 
+Admin and hospital users can use Health > Rotate my access key. Enter the
+current key and confirm to replace the role file. All sessions for that
+key expire. The new key is never returned in an API response. Sessions
+issued by older versions must sign in again. Avoid downgrading authentication
+code while old sessions are unexpired.
+
+To renew internal certificates, stop all services, run
+`.venv-app\Scripts\python -m backend.rotate_tls` from the repository root,
+restart and check connectivity. The command checks the local ports, stages
+new certificate pairs and moves the previous set under .local/retired-*.
+Protect retired files and dispose of them according to your key policy.
+Do not restore compromised keys. This does not modify browser trust.
+
 ## Checkpoint recovery
 
 Each new service.db has a service.checkpoint.db alongside it. Both must use

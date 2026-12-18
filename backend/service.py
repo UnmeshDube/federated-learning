@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from backend.credentials import fingerprint, rotate, session_key
 from backend.monitor import resources
 from backend.registry import roster
 from hospital.datasets.cohorts import split
@@ -103,19 +104,39 @@ def service(store, extension=None):
             store.audit("Login rejected", "unknown")
             raise HTTPException(401, "Invalid credentials")
         token = secrets.token_urlsafe(32)
-        store.put("session:" + token, [role, time.time() + 14400])
+        stamp = fingerprint(credentials["password"].encode())
+        store.put(session_key(token), [role, time.time() + 14400, stamp])
         store.audit("Signed in", role)
         return {"token": token}
 
+    def identity(authorization):
+        if not authorization.startswith("Bearer "):
+            raise HTTPException(401)
+        key = session_key(authorization[7:])
+        role, expiry, stamp = store.get(key, ["", 0, ""])
+        if (expiry <= time.time() or role not in roles or
+                not secrets.compare_digest(stamp, fingerprint((store.root / role).read_bytes()))):
+            raise HTTPException(401, "Sign in again")
+        return role, key
+
+    @app.post("/api/rotate")
+    def change_key(body: dict[str, str], authorization: str = Header("")):
+        role, _ = identity(authorization)
+        if role not in ("admin", "hospital"):
+            raise HTTPException(403)
+        path = store.root / role
+        if not secrets.compare_digest(path.read_bytes(), body.get("current", "").encode()):
+            raise HTTPException(403)
+        rotate(path)
+        store.audit("Access key rotated", role)
+        return {"rotated": True}
+
     @app.post("/api/{action}")
     def execute(action: str, cmd: Command, authorization: str = Header("")):
-        key = "session:" + authorization.removeprefix("Bearer ")
-        role, expiry = store.get(key, ["", 0])
-        if expiry <= time.time():
-            raise HTTPException(401, "Sign in again")
+        role, key = identity(authorization)
         if action == "logout":
             store.audit("Signed out", role)
-            store.put(key, ["", 0])
+            store.put(key, ["", 0, ""])
             return {}
         if role in ("viewer", "researcher") and action != "status":
             store.audit("Write denied", role)
