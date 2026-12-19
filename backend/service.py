@@ -1,4 +1,5 @@
 import json
+import os
 import secrets
 import sqlite3
 import time
@@ -30,7 +31,8 @@ class Store:
             with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute("CREATE TABLE items (k TEXT PRIMARY KEY,v TEXT)")
             for role in (["hospital"] if site else ["admin", "researcher", "viewer"]):
-                (self.root / role).write_text(secrets.token_urlsafe(24))
+                key = os.getenv("DEMO_ACCESS_KEY") or secrets.token_urlsafe(24)
+                (self.root / role).write_text(key)
         if not self.path.is_file():
             raise RuntimeError("missing service store")
 

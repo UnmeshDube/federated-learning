@@ -2,6 +2,8 @@ services:
   demo:
     build: .
     init: true
+    environment:
+      DEMO_ACCESS_KEY: "${DEMO_ACCESS_KEY-123}"
     ports:
       - "127.0.0.1:9210-9220:9210-9220"
     volumes:
