@@ -8,6 +8,8 @@ one CPU machine, then register up to five more hospitals from **Overview**.
 records in its local store. All processes share one OS account. Predictions
 are experimental and have no clinical validation.
 
+[Explore all features](docs/FEATURES.md) | [Five-minute walkthrough](docs/DEMO_GUIDE.md)
+
 ## Start the Windows demo
 
 Use Python 3.14 and Node.js 24 for the tested setup. From the repository
