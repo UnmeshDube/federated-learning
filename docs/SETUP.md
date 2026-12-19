@@ -32,3 +32,10 @@ Docker Compose is an unverified alternative for a separate installation.
 Use `docker compose up --build`, then `docker compose exec demo cat .local/0/admin`.
 Stop with `docker compose down`. Never remove the persistent volume or
 switch installations to reset spending on overlapping synthetic cohorts.
+
+The loopback Compose demo initializes every office role and hospital with
+`123`, including new hospital slots. Anyone with this key can act as admin.
+Keep this demo private. Set DEMO_ACCESS_KEY to an empty string before first
+startup for independent random keys. For other launchers, set
+`DEMO_ACCESS_KEY=123` on the backend to opt in. Existing stores retain their
+keys across restarts. Rotate existing keys through Health to revoke access.
